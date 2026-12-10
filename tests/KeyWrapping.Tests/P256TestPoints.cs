@@ -12,21 +12,24 @@ internal static class P256TestPoints
         isBigEndian: true);
 
     /// <summary>The negation of a point: same X, Y replaced by p − Y.</summary>
-    public static byte[] Negate(ReadOnlySpan<byte> point)
-    {
-        var y = new BigInteger(point[33..65], isUnsigned: true, isBigEndian: true);
-        byte[] negated = point.ToArray();
-        (P - y).TryWriteBytes(negated.AsSpan(33, 32), out _, isUnsigned: true, isBigEndian: true);
-        return negated;
-    }
+    public static byte[] Negate(ReadOnlySpan<byte> point) => WithY(point, y => P - y);
 
     /// <summary>The same point with Y increased by one: off the curve, X and Y still in range.</summary>
-    public static byte[] OffCurve(ReadOnlySpan<byte> point)
+    public static byte[] OffCurve(ReadOnlySpan<byte> point) => WithY(point, y => (y + 1) % P);
+
+    private static byte[] WithY(ReadOnlySpan<byte> point, Func<BigInteger, BigInteger> change)
     {
         var y = new BigInteger(point[33..65], isUnsigned: true, isBigEndian: true);
-        byte[] moved = point.ToArray();
-        Array.Clear(moved, 33, 32);
-        ((y + 1) % P).TryWriteBytes(moved.AsSpan(33, 32), out _, isUnsigned: true, isBigEndian: true);
-        return moved;
+        byte[] result = point.ToArray();
+        WriteCoordinate(change(y), result.AsSpan(33, 32));
+        return result;
+    }
+
+    // A coordinate is a fixed 32-byte big-endian field: a shorter number is left-padded with zeros.
+    private static void WriteCoordinate(BigInteger value, Span<byte> destination)
+    {
+        int length = value.GetByteCount(isUnsigned: true);
+        destination.Clear();
+        value.TryWriteBytes(destination[(32 - length)..], out _, isUnsigned: true, isBigEndian: true);
     }
 }

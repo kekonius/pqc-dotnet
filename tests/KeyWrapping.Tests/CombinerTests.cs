@@ -70,4 +70,18 @@ public class CombinerTests
             key);
         return key;
     }
+
+    [Fact]
+    public void Negating_a_point_whose_p_minus_Y_has_a_leading_zero_byte_keeps_it_right_aligned()
+    {
+        // Guards the test helper itself: Y = p − 1 negates to 1, which must land in the last byte.
+        byte[] point = new byte[65];
+        point[0] = 0x04;
+        Convert.FromHexString("FFFFFFFF00000001000000000000000000000000FFFFFFFFFFFFFFFFFFFFFFFE").CopyTo(point, 33);
+
+        byte[] negated = P256TestPoints.Negate(point);
+
+        negated.AsSpan(33, 31).ToArray().Should().OnlyContain(b => b == 0);
+        negated[64].Should().Be(1);
+    }
 }
