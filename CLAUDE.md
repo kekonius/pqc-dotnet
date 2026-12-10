@@ -32,3 +32,33 @@ Changing one of these rules is an ADR under `docs/decisions/`. The reviewer's fo
 `src/<Recipe>/` (one project), `tests/<Recipe>.Tests/`, a benchmark under `benchmarks/`, and a `README.md` beside the code that says: what the recipe protects against, the platform it needs, how to run it, what is experimental, and what it leaves out. A recipe references no other recipe.
 
 A recipe is done when its tests pass under `PQC_REQUIRED=1` on Linux and on Windows, its README has all five parts, and its benchmark numbers are recorded with the machine, OS, crypto library version and .NET version that produced them.
+
+## Agent skills
+
+### Issue tracker
+
+GitHub Issues. Base `main`, squash merge, conventional commits scoped tls/jwt/kem-wrap/agility/doctor/ci/docs, no backlog file. See `docs/agents/issue-tracker.md`.
+
+### Triage labels
+
+Default roles; `bug`/`enhancement` as categories; area labels match the commit scopes. See `docs/agents/triage-labels.md`.
+
+### Domain docs
+
+Single-context: `CONTEXT.md` at the root, ADRs in `docs/decisions/ADR-NNNN-<slug>.md`. See `docs/agents/domain.md`.
+
+### Agent briefs
+
+Tickets that are `ready-for-agent` carry a brief in the format in `docs/agents/agent-brief.md`.
+
+### Stack
+
+`src/`, `tests/`, `benchmarks/`: the repo-local pack `docs/agents/packs/csharp-recipes.md`. See `docs/agents/stack.md`.
+
+### Invariants
+
+Hand-rolled primitive, unguarded PQC call, silent downgrade, unlabelled output, unbound header, raw shared secret, nonce reuse, variable-time comparison, secret lifetime, experimental creep, unsourced vector, silent skip, overclaim. See `docs/agents/invariants.md`.
+
+### Quality attributes
+
+Verifiability, crypto agility, liftability, claim traceability, diagnosability. See `docs/agents/quality-attributes.md`.
