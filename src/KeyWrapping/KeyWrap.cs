@@ -189,6 +189,68 @@ public sealed class KeyWrap
         }
     }
 
+    /// <summary>
+    /// Reads a wrapped key's byte form. All checks run on public data, before any crypto: the
+    /// format version first, then the algorithm id against the allow-list, then exact lengths
+    /// for that id, then the ephemeral point.
+    /// </summary>
+    /// <exception cref="KeyWrapRejectedException">The bytes are not a wrapped key this reader accepts.</exception>
+    public WrappedKey Parse(ReadOnlySpan<byte> bytes)
+    {
+        // T2: no field is read before its length is known to be present, no size comes from
+        // the input except the key id's (at most 255), and nothing may follow the tag.
+        if (bytes.IsEmpty)
+        {
+            throw Malformed("the input is empty.");
+        }
+
+        byte formatVersion = bytes[0];
+        if (formatVersion != WrappedKey.CurrentFormatVersion)
+        {
+            throw new KeyWrapRejectedException(
+                KeyWrapRejection.UnknownFormatVersion, $"format version {formatVersion} is not one this recipe reads.");
+        }
+
+        if (bytes.Length < 2)
+        {
+            throw Malformed("the input ends before the algorithm id.");
+        }
+
+        var algorithm = (KeyWrapAlgorithm)bytes[1];
+        CheckHeader(formatVersion, algorithm);
+
+        if (bytes.Length < 3)
+        {
+            throw Malformed("the input ends before the key id length.");
+        }
+
+        // Sizes for algorithm id 1, the only one on any allow-list today.
+        int keyIdLength = bytes[2];
+        int pointSize = P256Point.Size;
+        int ciphertextSize = MLKemAlgorithm.MLKem768.CiphertextSizeInBytes;
+        int expected = 3 + keyIdLength + pointSize + ciphertextSize
+            + WrappedKey.NonceSize + WrappedKey.DataKeySize + WrappedKey.TagSize;
+        if (bytes.Length != expected)
+        {
+            throw Malformed($"the input is {bytes.Length} bytes; a key id of {keyIdLength} bytes makes it {expected}.");
+        }
+
+        int offset = 3;
+        ReadOnlySpan<byte> keyId = bytes.Slice(offset, keyIdLength);
+        ReadOnlySpan<byte> ephemeralPoint = bytes.Slice(offset += keyIdLength, pointSize);
+        ReadOnlySpan<byte> kemCiphertext = bytes.Slice(offset += pointSize, ciphertextSize);
+        ReadOnlySpan<byte> nonce = bytes.Slice(offset += ciphertextSize, WrappedKey.NonceSize);
+        ReadOnlySpan<byte> ciphertext = bytes.Slice(offset += WrappedKey.NonceSize, WrappedKey.DataKeySize);
+        ReadOnlySpan<byte> tag = bytes.Slice(offset + WrappedKey.DataKeySize, WrappedKey.TagSize);
+
+        CheckEphemeralPoint(ephemeralPoint);
+
+        return new WrappedKey(formatVersion, algorithm, keyId, ephemeralPoint, kemCiphertext, nonce, ciphertext, tag);
+    }
+
+    private static KeyWrapRejectedException Malformed(string detail) =>
+        new(KeyWrapRejection.Malformed, detail);
+
     // Public data only: every refusal here is distinct, and none of it touches a private key.
     private void CheckBeforeKeyAgreement(RecipientKey recipient, WrappedKey wrapped)
     {
