@@ -101,7 +101,7 @@ The primitive under the hybrid member is modelled in [key-wrapping.md](key-wrapp
     - "algorithm id not allowed" is a distinct exception naming the id as bounded hex (R4, I7);
     - "key not available" is one exception for null, cross-scope and adapter failure. An adapter exception is wrapped without its message in the text; it stays attached as the inner exception for trusted-side logging (I3);
     - every failure after key agreement shares one identical exception (key-wrapping I1), across all members.
-12. **`Read` returns the plaintext with the envelope's algorithm id and key id.** (R2)
+12. **`Read` returns the envelope's algorithm id and key id (R2), and writes the plaintext into a caller-provided buffer.** `Span<byte>` cannot be a parameter of an async method, so `Write` and `Read` take `ReadOnlyMemory<byte>` inputs, and `Read` writes into a `Memory<byte>` destination of exactly the payload length; a destination of another length is refused. On any failure the recipe zeroes the destination (key-wrapping I1a). A convenience overload returning `byte[]` documents that the caller must zero it. The caller learns the length from `GetPayloadLength(envelope)`, which is synchronous and runs the same parse path as `Read` (format version, algorithm id on the allow-list, member header, exact lengths, maximum), so the two can never disagree. A not-allowed id throws the same distinct exception as `Read` (R4). It does no key lookup and no crypto.
 13. **`Describe()`** returns public data only: format version, default id, allow-list, maximum payload size, and a stable digest of those, independent of allow-list order. No key ids, no key material. (R1, I4, D6)
 14. **Maximum payload size**, set at construction. `Write` refuses a larger payload; `Read` refuses an envelope longer than the maximum plus the member's overhead before allocating the plaintext buffer or any copy. (D5)
 15. **Compiled example host** in the tests project: a multi-tenant adapter and a host-side service that builds the context from a `ClaimsPrincipal`. The README quotes it. (E1)
@@ -247,8 +247,12 @@ Each mitigation names the test that fails when the control is removed. `tdd` bui
 | R1 | `Registry_Describe_ReturnsDefaultAndAllowList` |
 | R1 | `Registry_Describe_DigestIsIndependentOfAllowListOrder` |
 | R2 | `Read_ReturnsAlgorithmIdAndKeyIdOfEnvelope` |
+| Decision 12, key-wrapping I1a | `Read_Failure_LeavesDestinationZeroed` (every failure case) |
+| Decision 12, key-wrapping I1a | `Read_DestinationOfWrongLength_IsRefused` |
+| Decision 12 | `GetPayloadLength_MatchesWrittenPayloadLength_ForEveryMember` |
 | R4 | `Read_IdNotOnAllowList_ThrowsDistinctExceptionNamingTheId` |
 | R4 | `Read_EveryPostAgreementFailure_ThrowsIdenticalException` (across every member) |
+| R4 | `GetPayloadLength_IdNotOnAllowList_ThrowsSameExceptionAsRead` |
 | I3 | `Read_UnknownKeyIdAndCrossScopeKeyId_ThrowIdenticalException` |
 | I3 | `Read_KeyStoreThrows_ExceptionTextContainsNoAdapterMessage` |
 | I4 | `Registry_Describe_ContainsNoKeyIdsOrKeyMaterial` |
@@ -257,6 +261,7 @@ Each mitigation names the test that fails when the control is removed. `tdd` bui
 | D4 | `Members_EnvelopeOverhead_MatchesDocumentedTable` (each member's fixed overhead against the README table hosts size their columns from) |
 | D5 | `Write_PayloadOverMaximum_IsRefused` |
 | D5 | `Read_EnvelopeOverMaximumLength_IsRefusedBeforeAllocation` |
+| D5 | `GetPayloadLength_EnvelopeOverMaximum_IsRefused` |
 | D6 | `Registry_Describe_IncludesMaximumPayloadSize` |
 | E1 | `ExampleHost_ScopeInContextComesFromPrincipal_RequestSuppliedScopeIgnored` |
 | E6 ★ | `Write_PassesContextToCurrentKeyLookup` |
