@@ -63,7 +63,7 @@ The last four fall under the **Secret lifetime** invariant.
 These change #14's brief (and #15's, which duplicates the combiner). See [Follow-ups](#follow-ups).
 
 1. **Combiner binds the public values (I4a).** HKDF-SHA-256 input, in this fixed, documented order: ECDH shared secret, ML-KEM shared secret, ephemeral P-256 public key, recipient P-256 public key, ML-KEM ciphertext. The `info` still names the recipe and both algorithms. ADR-0001 is amended to match.
-2. **Optional caller-supplied context (T1).** Passed on wrap and on unwrap, bound into the AAD, never stored in the wrapped key. AAD = header ‖ 4-byte length ‖ context. No context and an empty context are the same thing.
+2. **Optional caller-supplied context (T1).** Passed on wrap and on unwrap, bound into the AAD, never stored in the wrapped key. AAD = header ‖ 4-byte big-endian length of the context ‖ context. No context and an empty context are the same thing.
 3. **Key id check (S3b).** The recipient key object carries its key id; a header with a different id fails with `KeyIdMismatch` before any key agreement.
 4. **Two error groups (I1).** Checks on public data before key agreement fail with distinct errors. Every failure after key agreement starts fails with one identical exception type and message.
 5. **Unwrap writes into a caller-provided `Span<byte>` of exactly 32 bytes (I1a, I3),** zeroed on any failure. A convenience overload returning `byte[]` is documented: the caller must zero it.
@@ -88,7 +88,7 @@ These change #14's brief (and #15's, which duplicates the combiner). See [Follow
 - **T0. Malformed recipient public keys at TB1.** **Mitigate**: wrap refuses a P-256 point not on the curve and an ML-KEM encapsulation key that fails import, before any work.
 - **T1. A valid wrapped key moved to another record**, with its ciphertext, unwraps fine. **Mitigate** with the optional context (decision 2), for example a record id or purpose.
 - **T1r. Replay of an older wrapped key** and its ciphertext rolls a record back to old data. The recipe is stateless and cannot see it. **Transfer** to the caller; the README says so.
-- **T1b. The boundary between header and context shifts**, so different (key id, context) pairs give the same AAD. **Mitigate**: the header delimits itself (length-prefixed key id) and the context is length-prefixed.
+- **T1b. The boundary between header and context shifts**, so different (key id, context) pairs give the same AAD. **Mitigate**: the header delimits itself (length-prefixed key id) and the context carries a 4-byte big-endian length prefix.
 - **T2. Malformed bytes at parse**: truncated, too long, a lying length, an unknown format version. **Mitigate** with the parse rules (decision 8).
 - **T3. What the recipient learns**: only "unchanged since someone wrapped it for me". No origin (S1), no freshness (T1r). No separate decision.
 - **T4. Invalid-curve attack on the recipient's static key.** At unwrap the ephemeral point comes from the header, so anyone who writes storage controls it, and ECDH with the static private key runs before the tag is checked. **Mitigate** with explicit point validation at parse (decision 9). **This is the top finding of this model** (the only H/H): its test and the `docs/research/` finding on whether the BCL validates points on Linux and Windows are mandatory for #14. The ML-KEM ciphertext is attacker input too, but ML-KEM is CCA-secure with implicit rejection, so the exact-length check is enough there.
