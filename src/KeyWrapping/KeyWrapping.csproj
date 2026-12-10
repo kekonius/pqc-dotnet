@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    Hybrid key wrapping (ECDH P-256 + ML-KEM-768, one HKDF-SHA-256 combiner, AES-256-GCM).
+    Stable API only: this project never opts in to SYSLIB5006. It takes no packages, and no
+    logging package in particular (R3, guarded by Architecture.Tests).
+  -->
+  <PropertyGroup>
+    <RootNamespace>KeyWrapping</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- The combiner and the capability seam are internal; the tests reach them directly. -->
+    <InternalsVisibleTo Include="KeyWrapping.Tests" />
+  </ItemGroup>
+</Project>
