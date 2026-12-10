@@ -1,0 +1,6 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Fixture: a recipe that references another recipe, which the rule must catch. -->
+  <ItemGroup>
+    <ProjectReference Include="../OtherRecipe/OtherRecipe.csproj" />
+  </ItemGroup>
+</Project>
