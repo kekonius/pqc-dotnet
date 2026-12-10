@@ -1,4 +1,5 @@
 using System.Buffers.Binary;
+using System.Security.Cryptography;
 
 namespace KeyWrapping;
 
@@ -30,7 +31,7 @@ public sealed class WrappedKey
     private readonly byte[] ephemeralPublicKey;
     private readonly byte[] kemCiphertext;
     private readonly byte[] nonce;
-    private readonly byte[] ciphertext;
+    private readonly byte[] encryptedDataKey;
     private readonly byte[] tag;
 
     internal WrappedKey(
@@ -40,7 +41,7 @@ public sealed class WrappedKey
         ReadOnlySpan<byte> ephemeralPublicKey,
         ReadOnlySpan<byte> kemCiphertext,
         ReadOnlySpan<byte> nonce,
-        ReadOnlySpan<byte> ciphertext,
+        ReadOnlySpan<byte> encryptedDataKey,
         ReadOnlySpan<byte> tag)
     {
         FormatVersion = formatVersion;
@@ -49,7 +50,7 @@ public sealed class WrappedKey
         this.ephemeralPublicKey = ephemeralPublicKey.ToArray();
         this.kemCiphertext = kemCiphertext.ToArray();
         this.nonce = nonce.ToArray();
-        this.ciphertext = ciphertext.ToArray();
+        this.encryptedDataKey = encryptedDataKey.ToArray();
         this.tag = tag.ToArray();
     }
 
@@ -66,15 +67,28 @@ public sealed class WrappedKey
 
     public ReadOnlyMemory<byte> Nonce => nonce;
 
-    /// <summary>The encrypted data key.</summary>
-    public ReadOnlyMemory<byte> Ciphertext => ciphertext;
+    /// <summary>The data key, encrypted with AES-256-GCM.</summary>
+    public ReadOnlyMemory<byte> EncryptedDataKey => encryptedDataKey;
 
     public ReadOnlyMemory<byte> Tag => tag;
 
     /// <summary>The length of the byte form.</summary>
     public int Length => HeaderLength + NonceSize + DataKeySize + TagSize;
 
-    private int HeaderLength => 3 + keyId.Length + ephemeralPublicKey.Length + kemCiphertext.Length;
+    private int HeaderLength => HeaderLengthFor(keyId.Length);
+
+    /// <summary>Version, algorithm id and key-id length (one byte each), the key id, the point and the KEM ciphertext.</summary>
+    internal static int HeaderLengthFor(int keyIdLength) =>
+        3 + keyIdLength + P256Point.Size + MLKemAlgorithm.MLKem768.CiphertextSizeInBytes;
+
+    internal static void ThrowIfKeyIdTooLong(ReadOnlySpan<byte> keyId)
+    {
+        if (keyId.Length > MaxKeyIdLength)
+        {
+            throw new ArgumentException(
+                $"A key id is at most {MaxKeyIdLength} bytes; this one is {keyId.Length}.", nameof(keyId));
+        }
+    }
 
     /// <summary>The byte form, for storage. <see cref="KeyWrap.Parse"/> reads it back.</summary>
     public byte[] ToBytes()
@@ -83,7 +97,7 @@ public sealed class WrappedKey
         WriteHeader(bytes, FormatVersion, Algorithm, keyId, ephemeralPublicKey, kemCiphertext);
         int offset = HeaderLength;
         nonce.CopyTo(bytes, offset);
-        ciphertext.CopyTo(bytes, offset += NonceSize);
+        encryptedDataKey.CopyTo(bytes, offset += NonceSize);
         tag.CopyTo(bytes, offset + DataKeySize);
         return bytes;
     }
@@ -105,7 +119,7 @@ public sealed class WrappedKey
         ReadOnlySpan<byte> kemCiphertext,
         ReadOnlySpan<byte> context)
     {
-        int headerLength = 3 + keyId.Length + ephemeralPublicKey.Length + kemCiphertext.Length;
+        int headerLength = HeaderLengthFor(keyId.Length);
         byte[] associatedData = new byte[headerLength + sizeof(int) + context.Length];
         WriteHeader(associatedData, formatVersion, algorithm, keyId, ephemeralPublicKey, kemCiphertext);
         BinaryPrimitives.WriteInt32BigEndian(associatedData.AsSpan(headerLength), context.Length);

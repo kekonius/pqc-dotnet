@@ -1,10 +1,10 @@
 namespace KeyWrapping.Tests;
 
 /// <summary>
-/// The shared fixed-input combiner vector. The crypto-agility recipe (#15) duplicates the
-/// combiner inline and reuses these exact inputs. The inputs pin the input order and the
-/// <c>info</c> layout; the output bytes differ between the two recipes by design, because
-/// the recipe name in <c>info</c> is domain separation.
+/// The fixed-input combiner vector. The crypto-agility recipe (#15, planned) is to copy these
+/// literals into its own tests, never reference this file, so each recipe stays liftable. The
+/// inputs pin the input order and the <c>info</c> layout; the output bytes differ between the
+/// two recipes by design, because the recipe name in <c>info</c> is domain separation.
 /// </summary>
 /// <remarks>
 /// These are arbitrary fixed patterns, not keys or real curve points: the combiner is a pure

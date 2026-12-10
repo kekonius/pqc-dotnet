@@ -6,7 +6,7 @@ namespace KeyWrapping.Tests;
 public class CombinerTests
 {
     [Fact]
-    public void Combiner_FixedInputs_MatchHkdfCalledDirectlyInTheDocumentedOrder()
+    public void The_combiner_matches_HKDF_called_directly_in_the_documented_order()
     {
         // The documented layout, written out independently of the recipe: the five inputs
         // concatenated in this order, no salt, and info naming the recipe and both algorithms.
@@ -18,7 +18,7 @@ public class CombinerTests
             .. CombinerVector.RecipientPublicKey,
             .. CombinerVector.KemCiphertext,
         ];
-        byte[] info = Encoding.UTF8.GetBytes("pqc-dotnet/kem-wrap/v1 ECDH-P256 ML-KEM-768");
+        byte[] info = Encoding.UTF8.GetBytes("pqc-dotnet/kem-wrap ECDH-P256 ML-KEM-768");
         byte[] expected = HKDF.DeriveKey(HashAlgorithmName.SHA256, inputKeyMaterial, 32, salt: [], info);
 
         byte[] actual = new byte[32];
@@ -45,7 +45,7 @@ public class CombinerTests
     }
 
     [Fact]
-    public void Combiner_RecipientPublicKeyOrCiphertextChanged_YieldsDifferentKey()
+    public void Changing_the_recipient_point_or_the_KEM_ciphertext_changes_the_combined_key()
     {
         byte[] original = Derive(CombinerVector.EphemeralPublicKey);
 

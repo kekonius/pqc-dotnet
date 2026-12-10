@@ -6,13 +6,8 @@ namespace KeyWrapping.Tests;
 /// <summary>S3, S3b, T4, I4a and E3: every header field is bound, and public data is checked first.</summary>
 public class HeaderControlTests
 {
-    // Offsets in the byte form for the three-byte key id "kid".
-    private const int KeyIdOffset = 3;
-    private const int EphemeralOffset = KeyIdOffset + 3;
-    private const int KemCiphertextOffset = EphemeralOffset + 65;
-    private const int NonceOffset = KemCiphertextOffset + 1088;
-    private const int CiphertextOffset = NonceOffset + 12;
-    private const int TagOffset = CiphertextOffset + 32;
+    // Every test here wraps for the three-byte key id "kid".
+    private static readonly int EphemeralOffset = Layout.Ephemeral(3);
 
     private readonly KeyWrap keyWrap = new();
 
@@ -21,12 +16,12 @@ public class HeaderControlTests
         { "format version", 0 },
         { "algorithm id", 1 },
         { "key id length", 2 },
-        { "key id", KeyIdOffset },
-        { "ephemeral public key", EphemeralOffset + 20 },
-        { "KEM ciphertext", KemCiphertextOffset + 500 },
-        { "nonce", NonceOffset + 5 },
-        { "ciphertext", CiphertextOffset + 7 },
-        { "tag", TagOffset + 15 },
+        { "key id", Layout.KeyId },
+        { "ephemeral public key", Layout.Ephemeral(3) + 20 },
+        { "KEM ciphertext", Layout.KemCiphertext(3) + 500 },
+        { "nonce", Layout.Nonce(3) + 5 },
+        { "encrypted data key", Layout.EncryptedDataKey(3) + 7 },
+        { "tag", Layout.Tag(3) + 15 },
     };
 
     [Theory]
@@ -98,7 +93,7 @@ public class HeaderControlTests
 
     [Theory]
     [MemberData(nameof(InvalidEphemeralPoints))]
-    public void Unwrap_WrappedKeyWithEphemeralPointNotOnCurve_IsRefusedEvenWithoutParse(string kind)
+    public void Unwrap_checks_the_ephemeral_point_even_without_parse(string kind)
     {
         // Unwrap checks the point again: a wrapped key reaching it by another route than Parse
         // is held to the same rule.
@@ -109,7 +104,7 @@ public class HeaderControlTests
         Invalidate(point, kind);
         var bad = new WrappedKey(
             good.FormatVersion, good.Algorithm, good.KeyId.Span, point,
-            good.KemCiphertext.Span, good.Nonce.Span, good.Ciphertext.Span, good.Tag.Span);
+            good.KemCiphertext.Span, good.Nonce.Span, good.EncryptedDataKey.Span, good.Tag.Span);
 
         var act = () => keyWrap.Unwrap(recipient.Key, bad);
 
@@ -140,7 +135,7 @@ public class HeaderControlTests
     }
 
     [Fact]
-    public void Construct_AllowListWithAnIdThisRecipeDoesNotImplement_IsRefused()
+    public void An_allow_list_naming_an_id_this_recipe_does_not_implement_is_refused()
     {
         var act = () => new KeyWrap([KeyWrapAlgorithm.EcdhP256MLKem768, (KeyWrapAlgorithm)2]);
 
@@ -148,7 +143,7 @@ public class HeaderControlTests
     }
 
     [Fact]
-    public void Construct_DefaultAllowList_IsTheCurrentHybridOnly()
+    public void The_default_allow_list_is_the_current_hybrid_only()
     {
         new KeyWrap().AllowedAlgorithms.Should().Equal(KeyWrapAlgorithm.EcdhP256MLKem768);
     }

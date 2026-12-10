@@ -1,4 +1,5 @@
 using System.Numerics;
+using System.Security.Cryptography;
 
 namespace KeyWrapping;
 
@@ -45,6 +46,23 @@ internal static class P256Point
         BigInteger right = Mod((BigInteger.ModPow(x, 3, P) - (3 * x) + B), P);
         return left == right;
     }
+
+    /// <summary>Encodes a P-256 public point uncompressed, left-padding each coordinate to 32 bytes.</summary>
+    public static byte[] Encode(ECPoint q)
+    {
+        byte[] point = new byte[Size];
+        point[0] = 0x04;
+        q.X.AsSpan().CopyTo(point.AsSpan(1 + 32 - q.X!.Length, q.X.Length));
+        q.Y.AsSpan().CopyTo(point.AsSpan(33 + 32 - q.Y!.Length, q.Y.Length));
+        return point;
+    }
+
+    /// <summary>The inverse of <see cref="Encode"/>, for a point already validated.</summary>
+    public static ECParameters Decode(ReadOnlySpan<byte> point) => new()
+    {
+        Curve = ECCurve.NamedCurves.nistP256,
+        Q = new ECPoint { X = point[1..33].ToArray(), Y = point[33..65].ToArray() },
+    };
 
     private static BigInteger Mod(BigInteger value, BigInteger modulus)
     {

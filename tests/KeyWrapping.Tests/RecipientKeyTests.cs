@@ -27,7 +27,7 @@ public class RecipientKeyTests
     [Theory]
     [InlineData(0x02)] // compressed form
     [InlineData(0x00)] // point at infinity
-    public void Wrap_P256PointNotUncompressed_IsRefused(byte prefix)
+    public void A_recipient_P256_point_not_in_uncompressed_form_is_refused(byte prefix)
     {
         Pqc.RequireMLKem();
         using var recipient = TestRecipient.Create();
@@ -63,7 +63,7 @@ public class RecipientKeyTests
     }
 
     [Fact]
-    public void Wrap_MlKemEncapsulationKeyWithOutOfRangeCoefficients_IsRefused()
+    public void An_encapsulation_key_with_out_of_range_coefficients_is_refused()
     {
         // FIPS 203 section 7.2: the encapsulation-key modulus check. All 0xFF bytes encode
         // coefficients of 4095, above q = 3329, so the key fails import.

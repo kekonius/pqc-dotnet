@@ -6,10 +6,6 @@ namespace KeyWrapping.Tests;
 /// <summary>T2: the byte form is read with exact lengths, before any crypto runs.</summary>
 public class ParseTests
 {
-    // Byte-form offsets for a key id of length n: version 0, algorithm id 1, key id length 2,
-    // key id 3, then ephemeral point (65), KEM ciphertext (1088), nonce (12), ciphertext (32), tag (16).
-    private const int FixedLength = 3 + 65 + 1088 + 12 + 32 + 16;
-
     private readonly KeyWrap keyWrap = new();
 
     [Fact]
@@ -65,7 +61,7 @@ public class ParseTests
     {
         Pqc.RequireMLKem();
         byte[] bytes = WrappedBytes("kid");
-        bytes.Should().HaveCount(FixedLength + 3);
+        bytes.Should().HaveCount(Layout.FixedLength + 3);
 
         var act = () => keyWrap.Parse(bytes.AsSpan(0, keep));
 
@@ -73,7 +69,7 @@ public class ParseTests
     }
 
     [Fact]
-    public void Parse_ShortTag_Fails()
+    public void A_tag_four_bytes_short_does_not_parse()
     {
         Pqc.RequireMLKem();
         byte[] bytes = WrappedBytes("kid");
@@ -113,7 +109,7 @@ public class ParseTests
     }
 
     [Fact]
-    public void Parse_UndersizedKeyId_Fails()
+    public void A_key_id_length_smaller_than_the_key_id_does_not_parse()
     {
         Pqc.RequireMLKem();
         byte[] bytes = WrappedBytes("kid");
@@ -140,7 +136,7 @@ public class ParseTests
     }
 
     [Fact]
-    public void Parse_UnknownFormatVersion_IsRefusedBeforeAnythingElseIsRead()
+    public void An_unknown_format_version_is_refused_before_anything_else_is_read()
     {
         // A one-byte input with an unknown version: the version is the first and only thing read.
         var act = () => keyWrap.Parse([7]);

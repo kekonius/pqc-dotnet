@@ -34,7 +34,7 @@ public class ContextTests
     }
 
     [Fact]
-    public void Unwrap_ContextWhenWrappedWithout_Fails()
+    public void A_context_given_only_at_unwrap_fails()
     {
         Pqc.RequireMLKem();
         using var recipient = TestRecipient.Create();

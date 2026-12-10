@@ -15,7 +15,7 @@ public class FailureTests
         "wrong context",
         "tampered KEM ciphertext",
         "tampered nonce",
-        "tampered ciphertext",
+        "tampered encrypted data key",
         "tampered tag",
         "negated ephemeral point",
     };
@@ -66,32 +66,45 @@ public class FailureTests
         destination.Should().OnlyContain(b => b == 0);
     }
 
-    [Theory]
-    [MemberData(nameof(PostAgreementFailures))]
-    [MemberData(nameof(PreAgreementFailures))]
-    public void WrapAndUnwrap_EveryFailure_ExceptionTextContainsNoKeyMaterial(string kind)
+    /// <summary>Every way a wrap fails.</summary>
+    public static TheoryData<string> WrapFailures => new()
     {
-        Pqc.RequireMLKem();
-        using var scenario = new Scenario();
+        "off-curve P-256 point",
+        "malformed ML-KEM encapsulation key",
+        "data key not 32 bytes",
+        "platform unsupported",
+    };
 
-        Exception unwrapFailure = CatchUnwrap(scenario, kind);
+    /// <summary>Every failure of either operation, as "operation: kind".</summary>
+    public static TheoryData<string> EveryFailure()
+    {
+        var rows = new TheoryData<string>();
+        foreach (string kind in PostAgreementFailures.Concat(PreAgreementFailures).Select(row => row.Data))
+        {
+            rows.Add($"unwrap: {kind}");
+        }
 
-        scenario.AssertNoSecretIn(unwrapFailure.ToString());
+        foreach (string kind in WrapFailures.Select(row => row.Data))
+        {
+            rows.Add($"wrap: {kind}");
+        }
+
+        return rows;
     }
 
     [Theory]
-    [InlineData("off-curve P-256 point")]
-    [InlineData("malformed ML-KEM encapsulation key")]
-    [InlineData("data key not 32 bytes")]
-    [InlineData("platform unsupported")]
-    public void Wrap_EveryFailure_ExceptionTextContainsNoKeyMaterial(string kind)
+    [MemberData(nameof(EveryFailure))]
+    public void WrapAndUnwrap_EveryFailure_ExceptionTextContainsNoKeyMaterial(string failure)
     {
         Pqc.RequireMLKem();
         using var scenario = new Scenario();
+        string kind = failure[(failure.IndexOf(": ", StringComparison.Ordinal) + 2)..];
 
-        Exception wrapFailure = Catch(() => scenario.Wrap(kind));
+        Exception exception = failure.StartsWith("wrap: ", StringComparison.Ordinal)
+            ? Catch(() => scenario.Wrap(kind))
+            : CatchUnwrap(scenario, kind);
 
-        scenario.AssertNoSecretIn(wrapFailure.ToString());
+        scenario.AssertNoSecretIn(exception.ToString());
     }
 
     [Fact]
@@ -107,7 +120,7 @@ public class FailureTests
     }
 
     [Fact]
-    public void Wrap_WhenEcdhUnsupported_ThrowsPlatformNotSupported()
+    public void An_unsupported_ECDH_platform_fails_wrap_with_PlatformNotSupported()
     {
         Pqc.RequireMLKem();
         using var recipient = TestRecipient.Create();
@@ -119,7 +132,7 @@ public class FailureTests
     }
 
     [Fact]
-    public void Unwrap_WhenMLKemUnsupported_ThrowsPlatformNotSupported()
+    public void An_unsupported_ML_KEM_platform_fails_unwrap_with_PlatformNotSupported()
     {
         Pqc.RequireMLKem();
         using var recipient = TestRecipient.Create();
@@ -176,9 +189,9 @@ public class FailureTests
             byte[] context = Context;
             byte[] bytes = wrapped.ToBytes();
             WrappedKey? target = null;
-            int ephemeral = 3 + 3;
-            int kemCiphertext = ephemeral + 65;
-            int nonce = kemCiphertext + 1088;
+            int ephemeral = Layout.Ephemeral(3);
+            int kemCiphertext = Layout.KemCiphertext(3);
+            int nonce = Layout.Nonce(3);
 
             switch (kind)
             {
@@ -186,7 +199,7 @@ public class FailureTests
                 case "wrong context": context = "record-2"u8.ToArray(); break;
                 case "tampered KEM ciphertext": bytes[kemCiphertext + 9] ^= 1; break;
                 case "tampered nonce": bytes[nonce] ^= 1; break;
-                case "tampered ciphertext": bytes[nonce + 12 + 3] ^= 1; break;
+                case "tampered encrypted data key": bytes[Layout.EncryptedDataKey(3) + 3] ^= 1; break;
                 case "tampered tag": bytes[^1] ^= 1; break;
                 case "negated ephemeral point":
                     P256TestPoints.Negate(bytes.AsSpan(ephemeral, 65)).CopyTo(bytes, ephemeral);
@@ -277,7 +290,7 @@ public class FailureTests
                 ephemeralPoint ?? wrapped.EphemeralPublicKey.ToArray(),
                 wrapped.KemCiphertext.Span,
                 wrapped.Nonce.Span,
-                wrapped.Ciphertext.Span,
+                wrapped.EncryptedDataKey.Span,
                 wrapped.Tag.Span);
     }
 }

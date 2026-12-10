@@ -1,3 +1,4 @@
+using System.Diagnostics.CodeAnalysis;
 using System.Security.Cryptography;
 
 namespace KeyWrapping;
@@ -33,24 +34,12 @@ public enum KeyWrapRejection
 /// with one fixed message instead (<see cref="KeyWrap.UnwrapFailedMessage"/>), so that no
 /// failure there can be told apart from another. The message carries public data only.
 /// </remarks>
+[SuppressMessage(
+    "Design",
+    "CA1032:Implement standard exception constructors",
+    Justification = "Only the recipe raises it, and always with a reason: a public constructor could build one whose Reason is false.")]
 public sealed class KeyWrapRejectedException : CryptographicException
 {
-    public KeyWrapRejectedException()
-        : this(KeyWrapRejection.Malformed, "the wrapped key was refused.")
-    {
-    }
-
-    public KeyWrapRejectedException(string message)
-        : this(KeyWrapRejection.Malformed, message)
-    {
-    }
-
-    public KeyWrapRejectedException(string message, Exception innerException)
-        : base(message, innerException)
-    {
-        Reason = KeyWrapRejection.Malformed;
-    }
-
     internal KeyWrapRejectedException(KeyWrapRejection reason, string detail)
         : base($"Key wrapping refused ({reason}): {detail}")
     {

@@ -100,37 +100,40 @@ public sealed class KeyWrap
         }
 
         using MLKem recipientMLKem = ImportEncapsulationKey(recipient.MLKemEncapsulationKey.Span);
-        using ECDiffieHellman recipientP256 = ImportPoint(recipientPoint);
+        using ECDiffieHellman recipientP256 = ECDiffieHellman.Create(P256Point.Decode(recipientPoint));
+        using ECDiffieHellmanPublicKey recipientP256PublicKey = recipientP256.PublicKey;
 
         KeyWrapAlgorithm algorithm = KeyWrapAlgorithm.EcdhP256MLKem768;
         ReadOnlySpan<byte> keyId = recipient.KeyId.Span;
         int ciphertextSize = MLKemAlgorithm.MLKem768.CiphertextSizeInBytes;
         byte[] kemCiphertext = new byte[ciphertextSize];
         byte[]? ecdhSecret = null;
-        Span<byte> mlKemSecret = stackalloc byte[Combiner.SecretSize];
+        Span<byte> mlKemSecret = stackalloc byte[MLKemAlgorithm.MLKem768.SharedSecretSizeInBytes];
         Span<byte> wrappingKey = stackalloc byte[Combiner.KeySize];
         try
         {
             using ECDiffieHellman ephemeral = ECDiffieHellman.Create(ECCurve.NamedCurves.nistP256);
-            byte[] ephemeralPoint = RecipientKey.Uncompressed(ephemeral.ExportParameters(includePrivateParameters: false).Q);
-            ecdhSecret = ephemeral.DeriveRawSecretAgreement(recipientP256.PublicKey);
+            byte[] ephemeralPoint = P256Point.Encode(ephemeral.ExportParameters(includePrivateParameters: false).Q);
+            ecdhSecret = ephemeral.DeriveRawSecretAgreement(recipientP256PublicKey);
             recipientMLKem.Encapsulate(kemCiphertext, mlKemSecret);
 
             Combiner.Derive(ecdhSecret, mlKemSecret, ephemeralPoint, recipientPoint, kemCiphertext, wrappingKey);
+            CryptographicOperations.ZeroMemory(ecdhSecret);
+            CryptographicOperations.ZeroMemory(mlKemSecret);
 
             // A fresh random nonce for this single encryption; the wrapping key is fresh too.
             byte[] nonce = RandomNumberGenerator.GetBytes(WrappedKey.NonceSize);
-            byte[] ciphertext = new byte[WrappedKey.DataKeySize];
+            byte[] encryptedDataKey = new byte[WrappedKey.DataKeySize];
             byte[] tag = new byte[WrappedKey.TagSize];
             byte[] associatedData = WrappedKey.AssociatedData(
                 WrappedKey.CurrentFormatVersion, algorithm, keyId, ephemeralPoint, kemCiphertext, context);
             using (var aes = new AesGcm(wrappingKey, WrappedKey.TagSize))
             {
-                aes.Encrypt(nonce, dataKey, ciphertext, tag, associatedData);
+                aes.Encrypt(nonce, dataKey, encryptedDataKey, tag, associatedData);
             }
 
             return new WrappedKey(
-                WrappedKey.CurrentFormatVersion, algorithm, keyId, ephemeralPoint, kemCiphertext, nonce, ciphertext, tag);
+                WrappedKey.CurrentFormatVersion, algorithm, keyId, ephemeralPoint, kemCiphertext, nonce, encryptedDataKey, tag);
         }
         finally
         {
@@ -160,6 +163,10 @@ public sealed class KeyWrap
     /// Unwraps a data key into <paramref name="destination"/>, which must be exactly 32 bytes.
     /// On any failure the destination is left zeroed.
     /// </summary>
+    /// <param name="context">
+    /// The context given to wrap; pass an empty span for none. It has no default here so that a
+    /// call with a byte array is never ambiguous with the array-returning overload.
+    /// </param>
     /// <exception cref="KeyWrapRejectedException">Refused on public data, before any key agreement.</exception>
     /// <exception cref="CryptographicException">
     /// Any failure after key agreement starts (wrong key, wrong context, tampered bytes), always
@@ -205,11 +212,7 @@ public sealed class KeyWrap
         }
 
         byte formatVersion = bytes[0];
-        if (formatVersion != WrappedKey.CurrentFormatVersion)
-        {
-            throw new KeyWrapRejectedException(
-                KeyWrapRejection.UnknownFormatVersion, $"format version {formatVersion} is not one this recipe reads.");
-        }
+        CheckFormatVersion(formatVersion);
 
         if (bytes.Length < 2)
         {
@@ -217,7 +220,7 @@ public sealed class KeyWrap
         }
 
         var algorithm = (KeyWrapAlgorithm)bytes[1];
-        CheckHeader(formatVersion, algorithm);
+        CheckAlgorithm(algorithm);
 
         if (bytes.Length < 3)
         {
@@ -228,7 +231,7 @@ public sealed class KeyWrap
         int keyIdLength = bytes[2];
         int pointSize = P256Point.Size;
         int ciphertextSize = MLKemAlgorithm.MLKem768.CiphertextSizeInBytes;
-        int expected = 3 + keyIdLength + pointSize + ciphertextSize
+        int expected = WrappedKey.HeaderLengthFor(keyIdLength)
             + WrappedKey.NonceSize + WrappedKey.DataKeySize + WrappedKey.TagSize;
         if (bytes.Length != expected)
         {
@@ -240,12 +243,12 @@ public sealed class KeyWrap
         ReadOnlySpan<byte> ephemeralPoint = bytes.Slice(offset += keyIdLength, pointSize);
         ReadOnlySpan<byte> kemCiphertext = bytes.Slice(offset += pointSize, ciphertextSize);
         ReadOnlySpan<byte> nonce = bytes.Slice(offset += ciphertextSize, WrappedKey.NonceSize);
-        ReadOnlySpan<byte> ciphertext = bytes.Slice(offset += WrappedKey.NonceSize, WrappedKey.DataKeySize);
+        ReadOnlySpan<byte> encryptedDataKey = bytes.Slice(offset += WrappedKey.NonceSize, WrappedKey.DataKeySize);
         ReadOnlySpan<byte> tag = bytes.Slice(offset + WrappedKey.DataKeySize, WrappedKey.TagSize);
 
         CheckEphemeralPoint(ephemeralPoint);
 
-        return new WrappedKey(formatVersion, algorithm, keyId, ephemeralPoint, kemCiphertext, nonce, ciphertext, tag);
+        return new WrappedKey(formatVersion, algorithm, keyId, ephemeralPoint, kemCiphertext, nonce, encryptedDataKey, tag);
     }
 
     private static KeyWrapRejectedException Malformed(string detail) =>
@@ -254,7 +257,8 @@ public sealed class KeyWrap
     // Public data only: every refusal here is distinct, and none of it touches a private key.
     private void CheckBeforeKeyAgreement(RecipientKey recipient, WrappedKey wrapped)
     {
-        CheckHeader(wrapped.FormatVersion, wrapped.Algorithm);
+        CheckFormatVersion(wrapped.FormatVersion);
+        CheckAlgorithm(wrapped.Algorithm);
 
         // The key id is public header data, so an ordinary comparison is fine (threat S3b).
         if (!wrapped.KeyId.Span.SequenceEqual(recipient.KeyId))
@@ -273,12 +277,13 @@ public sealed class KeyWrap
         // From here on, every failure is the same failure (threat I1): one type, one message,
         // no inner exception, and no check that tells a wrong key from a tampered byte.
         byte[]? ecdhSecret = null;
-        Span<byte> mlKemSecret = stackalloc byte[Combiner.SecretSize];
+        Span<byte> mlKemSecret = stackalloc byte[MLKemAlgorithm.MLKem768.SharedSecretSizeInBytes];
         Span<byte> wrappingKey = stackalloc byte[Combiner.KeySize];
         try
         {
-            using ECDiffieHellman ephemeral = ImportPoint(wrapped.EphemeralPublicKey.Span);
-            ecdhSecret = recipient.P256.DeriveRawSecretAgreement(ephemeral.PublicKey);
+            using ECDiffieHellman ephemeral = ECDiffieHellman.Create(P256Point.Decode(wrapped.EphemeralPublicKey.Span));
+            using ECDiffieHellmanPublicKey ephemeralPublicKey = ephemeral.PublicKey;
+            ecdhSecret = recipient.P256.DeriveRawSecretAgreement(ephemeralPublicKey);
             recipient.MLKem.Decapsulate(wrapped.KemCiphertext.Span, mlKemSecret);
 
             Combiner.Derive(
@@ -288,9 +293,11 @@ public sealed class KeyWrap
                 recipient.P256PublicKey,
                 wrapped.KemCiphertext.Span,
                 wrappingKey);
+            CryptographicOperations.ZeroMemory(ecdhSecret);
+            CryptographicOperations.ZeroMemory(mlKemSecret);
 
             using var aes = new AesGcm(wrappingKey, WrappedKey.TagSize);
-            aes.Decrypt(wrapped.Nonce.Span, wrapped.Ciphertext.Span, wrapped.Tag.Span, destination, wrapped.AssociatedData(context));
+            aes.Decrypt(wrapped.Nonce.Span, wrapped.EncryptedDataKey.Span, wrapped.Tag.Span, destination, wrapped.AssociatedData(context));
         }
 #pragma warning disable CA1031 // Every failure after key agreement must look the same (I1).
         catch (Exception)
@@ -311,14 +318,17 @@ public sealed class KeyWrap
         }
     }
 
-    private void CheckHeader(byte formatVersion, KeyWrapAlgorithm algorithm)
+    private static void CheckFormatVersion(byte formatVersion)
     {
         if (formatVersion != WrappedKey.CurrentFormatVersion)
         {
             throw new KeyWrapRejectedException(
                 KeyWrapRejection.UnknownFormatVersion, $"format version {formatVersion} is not one this recipe reads.");
         }
+    }
 
+    private void CheckAlgorithm(KeyWrapAlgorithm algorithm)
+    {
         if (Array.IndexOf(allowed, algorithm) < 0)
         {
             throw new KeyWrapRejectedException(
@@ -367,12 +377,4 @@ public sealed class KeyWrap
                 "the recipient's ML-KEM-768 encapsulation key failed import.");
         }
     }
-
-    // The caller has already validated the point with P256Point.
-    private static ECDiffieHellman ImportPoint(ReadOnlySpan<byte> point) =>
-        ECDiffieHellman.Create(new ECParameters
-        {
-            Curve = ECCurve.NamedCurves.nistP256,
-            Q = new ECPoint { X = point[1..33].ToArray(), Y = point[33..65].ToArray() },
-        });
 }

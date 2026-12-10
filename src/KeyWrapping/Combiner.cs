@@ -19,23 +19,27 @@ namespace KeyWrapping;
 /// </list>
 /// <para>
 /// Every input has a fixed size for algorithm id 1, so the concatenation is unambiguous. The
-/// <c>info</c> names the recipe, the layout version and both algorithms. Binding the public
+/// <c>info</c> names the recipe and both algorithms. Binding the public
 /// values matters (threat I4a): a negated ephemeral point gives the same raw ECDH secret, so a
 /// combiner that took the secrets alone would not tell the two points apart.
 /// </para>
 /// <para>
-/// The crypto-agility recipe duplicates this layout inline, under its own recipe name, so
-/// that each recipe can be lifted on its own.
+/// The crypto-agility recipe (#15, planned) is to copy this layout inline under its own recipe
+/// name rather than reference this recipe, so that each recipe can be lifted on its own.
 /// </para>
 /// </remarks>
 internal static class Combiner
 {
-    public const int SecretSize = 32;
-    public const int PointSize = 65;
+    /// <summary>The raw P-256 ECDH secret: the shared point's X coordinate, the size of the field.</summary>
+    public const int EcdhSecretSize = 32;
     public const int KeySize = 32;
 
-    /// <summary>The HKDF <c>info</c>: the recipe, the layout version and both algorithms.</summary>
-    public static ReadOnlySpan<byte> Info => "pqc-dotnet/kem-wrap/v1 ECDH-P256 ML-KEM-768"u8;
+    /// <summary>The HKDF <c>info</c>: the recipe and both algorithms.</summary>
+    /// <remarks>
+    /// It carries no version of its own: the algorithm id versions the whole construction, so a
+    /// change to this layout, the salt or any input is a new algorithm id.
+    /// </remarks>
+    public static ReadOnlySpan<byte> Info => "pqc-dotnet/kem-wrap ECDH-P256 ML-KEM-768"u8;
 
     public static void Derive(
         ReadOnlySpan<byte> ecdhSecret,
@@ -46,22 +50,24 @@ internal static class Combiner
         Span<byte> destination)
     {
         int ciphertextSize = MLKemAlgorithm.MLKem768.CiphertextSizeInBytes;
-        if (ecdhSecret.Length != SecretSize || mlKemSecret.Length != SecretSize
-            || ephemeralPublicKey.Length != PointSize || recipientPublicKey.Length != PointSize
+        int mlKemSecretSize = MLKemAlgorithm.MLKem768.SharedSecretSizeInBytes;
+        if (ecdhSecret.Length != EcdhSecretSize || mlKemSecret.Length != mlKemSecretSize
+            || ephemeralPublicKey.Length != P256Point.Size || recipientPublicKey.Length != P256Point.Size
             || kemCiphertext.Length != ciphertextSize || destination.Length != KeySize)
         {
             throw new ArgumentException("A combiner input has the wrong size for algorithm id 1.");
         }
 
-        int length = (2 * SecretSize) + (2 * PointSize) + ciphertextSize;
+        int length = EcdhSecretSize + mlKemSecretSize + (2 * P256Point.Size) + ciphertextSize;
         Span<byte> inputKeyMaterial = stackalloc byte[length];
         try
         {
+            int offset = 0;
             ecdhSecret.CopyTo(inputKeyMaterial);
-            mlKemSecret.CopyTo(inputKeyMaterial[SecretSize..]);
-            ephemeralPublicKey.CopyTo(inputKeyMaterial[(2 * SecretSize)..]);
-            recipientPublicKey.CopyTo(inputKeyMaterial[((2 * SecretSize) + PointSize)..]);
-            kemCiphertext.CopyTo(inputKeyMaterial[((2 * SecretSize) + (2 * PointSize))..]);
+            mlKemSecret.CopyTo(inputKeyMaterial[(offset += EcdhSecretSize)..]);
+            ephemeralPublicKey.CopyTo(inputKeyMaterial[(offset += mlKemSecretSize)..]);
+            recipientPublicKey.CopyTo(inputKeyMaterial[(offset += P256Point.Size)..]);
+            kemCiphertext.CopyTo(inputKeyMaterial[(offset + P256Point.Size)..]);
 
             HKDF.DeriveKey(HashAlgorithmName.SHA256, inputKeyMaterial, destination, salt: [], Info);
         }

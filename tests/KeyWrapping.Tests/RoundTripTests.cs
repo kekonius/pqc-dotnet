@@ -72,7 +72,7 @@ public class RoundTripTests
         wrapped.EphemeralPublicKey.Length.Should().Be(65);
         wrapped.KemCiphertext.Length.Should().Be(1088);
         wrapped.Nonce.Length.Should().Be(12);
-        wrapped.Ciphertext.Length.Should().Be(32);
+        wrapped.EncryptedDataKey.Length.Should().Be(32);
         wrapped.Tag.Length.Should().Be(16);
     }
 
@@ -90,7 +90,7 @@ public class RoundTripTests
     }
 
     [Fact]
-    public void Unwrap_WrongRecipient_Fails()
+    public void The_wrong_recipient_cannot_unwrap()
     {
         Pqc.RequireMLKem();
         using var intended = TestRecipient.Create("same-kid");

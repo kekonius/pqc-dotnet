@@ -21,12 +21,7 @@ public sealed class RecipientPublicKey
         ReadOnlySpan<byte> p256PublicKey,
         ReadOnlySpan<byte> mlKemEncapsulationKey)
     {
-        if (keyId.Length > WrappedKey.MaxKeyIdLength)
-        {
-            throw new ArgumentException(
-                $"A key id is at most {WrappedKey.MaxKeyIdLength} bytes; this one is {keyId.Length}.", nameof(keyId));
-        }
-
+        WrappedKey.ThrowIfKeyIdTooLong(keyId);
         KeyId = keyId.ToArray();
         P256PublicKey = p256PublicKey.ToArray();
         MLKemEncapsulationKey = mlKemEncapsulationKey.ToArray();
