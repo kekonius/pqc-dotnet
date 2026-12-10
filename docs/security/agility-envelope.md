@@ -105,6 +105,12 @@ The primitive under the hybrid member is modelled in [key-wrapping.md](key-wrapp
 13. **`Describe()`** returns public data only: format version, default id, allow-list, maximum payload size, and a stable digest of those, independent of allow-list order. No key ids, no key material. (R1, I4, D6)
 14. **Maximum payload size**, set at construction. `Write` refuses a larger payload; `Read` refuses an envelope longer than the maximum plus the member's overhead before allocating the plaintext buffer or any copy. (D5)
 15. **Compiled example host** in the tests project: a multi-tenant adapter and a host-side service that builds the context from a `ClaimsPrincipal`. The README quotes it. (E1)
+16. **Every member binds its public values in its HKDF input**, in the hybrid order minus what the member does not have (key-wrapping I4a):
+    - classical: ECDH shared secret, ephemeral P-256 public key, recipient P-256 public key;
+    - PQC-only: ML-KEM shared secret, ML-KEM ciphertext;
+    - hybrid: unchanged, as in the ADR-0001 amendment.
+
+    The classical member has no ML-KEM secret to fall back on, so a negated ephemeral point would otherwise derive the identical key; inside the recipe the AAD catches it, but the derivation is the part readers lift.
 
 ## Threats
 
@@ -229,6 +235,7 @@ Each mitigation names the test that fails when the control is removed. `tdd` bui
 | S5 | `Read_KeyStoreRefusesCrossScopeKeyId_FailsBeforeDecryption` |
 | T1 | `Read_AlgorithmIdSwappedToOtherAllowedMember_Fails` |
 | T1 | `Members_SameSharedSecrets_DeriveDifferentKeys` |
+| Decision 16 ★ | `Combiner_ClassicalEphemeralPointNegated_YieldsDifferentKey` (no AEAD involved) |
 | T2 | `Parse_MemberHeaderOfOtherAlgorithm_Fails` |
 | T4 | `Registry_HasNoMutableState` (architecture) |
 | T4 | `Recipe_ExposesNoMutableRegistryHolder` (architecture) |
@@ -266,7 +273,7 @@ These controls from [key-wrapping.md](key-wrapping.md) apply to every member whe
 - No logging and no key material in exception text (key-wrapping R3).
 - One exception for every failure after key agreement (key-wrapping I1).
 - Secret lifetime (key-wrapping I3), checked by `code-review`.
-- The combiner binds the public values (key-wrapping I4a), with the shared fixed-input vector from #15's acceptance criteria.
+- The combiner binds the public values (key-wrapping I4a), with the shared fixed-input vector from #15's acceptance criteria. Decision 16 extends this to the classical and PQC-only members.
 - `PlatformNotSupportedException` naming the requirement (key-wrapping D2).
 - `Construct_EmptyAllowList_IsRefused` (key-wrapping E3).
 
@@ -295,11 +302,7 @@ The recipe's README, under "what it leaves out" or beside the relevant section, 
 
 Format version downgrade (T3) is accepted until a second format version exists. Whoever proposes it decides, with key-wrapping's [Open at format version 2](key-wrapping.md#open-at-format-version-2), how an older version stays readable without becoming a downgrade path: for example, a per-registry minimum format version that retirement raises, as the allow-list does for algorithm ids.
 
-## Open questions
-
-- **HKDF input for the classical and PQC-only members.** The hybrid member's input order is fixed by #14. The classical member has the same negated-point property key-wrapping I4a found (the AAD catches it inside the recipe, but the derivation is liftable). Bind the ephemeral and recipient public keys, and the ML-KEM ciphertext for PQC-only, in the same order the hybrid uses, minus the absent secret. To be settled in #15's brief.
-
 ## Follow-ups
 
-- **#15**: update the brief for decisions 1 to 15, the tests above (★ mandatory), the README obligations and the open question. Drafted after this document merges and shown as a diff before the issue is edited.
+- **#15**: update the brief for decisions 1 to 16, the tests above (★ mandatory) and the README obligations. Drafted after this document merges and shown as a diff before the issue is edited.
 - **#18**: already covers signed envelopes for origin (S1, R3, E2).
