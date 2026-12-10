@@ -41,11 +41,17 @@ jobs:
       - name: Test (PQC_REQUIRED=1)
         run: ./.github/in-alpine.sh dotnet test --no-build
 
-  # CI exception: Windows runs pqc-doctor only, no tests (docs/agents/issue-tracker.md).
-  # Removed by #7, once this report shows whether the runner supports PQC.
-  windows-doctor:
-    name: windows-doctor
+  # Windows has no container step: the runner's own CNG answers IsSupported. The hosted
+  # windows-2025 image supports ML-KEM and ML-DSA (docs/research/windows-runner-pqc.md); the
+  # pqc-doctor --require step fails the job if a later image stops doing so, and PQC_REQUIRED=1
+  # turns any skipped PQC test into a failure.
+  windows:
+    name: windows
     runs-on: windows-2025
+    env:
+      PQC_REQUIRED: "1"
+      DOTNET_CLI_TELEMETRY_OPTOUT: "1"
+      DOTNET_NOLOGO: "1"
     steps:
       - uses: actions/checkout@v7
 
@@ -53,12 +59,11 @@ jobs:
         with:
           global-json-file: global.json
 
-      - name: Build pqc-doctor
-        run: dotnet build src/PqcDoctor -warnaserror
-
-      - name: pqc-doctor
+      - name: pqc-doctor --require MLKem,MLDsa
         shell: pwsh
-        run: dotnet run --project src/PqcDoctor --no-build | Tee-Object -FilePath pqc-doctor-report.txt
+        run: |
+          dotnet run --project src/PqcDoctor -- --require MLKem,MLDsa | Tee-Object -FilePath pqc-doctor-report.txt
+          exit $LASTEXITCODE
 
       - name: Publish the pqc-doctor report
         if: always()
@@ -67,3 +72,12 @@ jobs:
           name: pqc-doctor-windows
           path: pqc-doctor-report.txt
           if-no-files-found: error
+
+      - name: Build
+        run: dotnet build -warnaserror
+
+      - name: Format
+        run: dotnet format --verify-no-changes --no-restore
+
+      - name: Test (PQC_REQUIRED=1)
+        run: dotnet test --no-build

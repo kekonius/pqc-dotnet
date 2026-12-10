@@ -10,7 +10,7 @@ This repo's vital few quality attributes, highest importance first. `quality-att
 - **Environment**: the Linux (Alpine SDK container) and Windows jobs
 - **Response**: the build fails instead of passing
 - **Response measure**: 0 skipped PQC tests in any CI run; every merged recipe has a green `PQC_REQUIRED=1` run on Linux and on Windows, apart from the CI exceptions in `docs/agents/issue-tracker.md`, a list that may only shrink, each entry naming the ticket that removes it
-- **Guarded by**: the platform-gate self-test (`tests/PlatformGate.Tests`) and the CI matrix (`.github/workflows/ci.yml`: `linux-alpine` with `PQC_REQUIRED=1`; `windows-doctor` under its CI exception)
+- **Guarded by**: the platform-gate self-test (`tests/PlatformGate.Tests`) and the CI matrix (`.github/workflows/ci.yml`: `linux-alpine` and `windows`, both with `PQC_REQUIRED=1`)
 
 ## 2. Crypto agility (importance High, difficulty Medium)
 
