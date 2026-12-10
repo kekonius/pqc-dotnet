@@ -9,6 +9,7 @@ namespace CryptoAgility.Tests;
 public class ExampleHostTests : IDisposable
 {
     private readonly TenantKeyStore keyStore = new();
+    private readonly ScopeRecorder recorder;
     private readonly RecordProtector protector;
 
     public ExampleHostTests()
@@ -22,7 +23,8 @@ public class ExampleHostTests : IDisposable
             AllowedAlgorithms = { AgilityAlgorithm.EcdhP256MLKem768 },
             MaxPayloadSize = 64 * 1024,
         });
-        protector = new RecordProtector(new EnvelopeCipher(registry, keyStore));
+        recorder = new ScopeRecorder(keyStore);
+        protector = new RecordProtector(new EnvelopeCipher(registry, recorder));
     }
 
     public void Dispose()
@@ -43,14 +45,14 @@ public class ExampleHostTests : IDisposable
 
         byte[] stored = await protector.ProtectAsync(alice, new SaveRecordRequest("invoice-7", "tenant-b", body), ct);
 
-        keyStore.LastScopeAsked.Should().Be("tenant-a");
+        recorder.LastScopeAsked.Should().Be("tenant-a");
         (await protector.UnprotectAsync(alice, new ReadRecordRequest("invoice-7", "tenant-b"), stored, ct)).Should().Equal(body);
 
         // Bob, in tenant B, naming tenant A in his request, gets nothing: the adapter refuses
         // tenant A's key id for tenant B's scope before any key leaves the store (S5).
         var bobReads = () => protector.UnprotectAsync(bob, new ReadRecordRequest("invoice-7", "tenant-a"), stored, ct);
         await bobReads.Should().ThrowAsync<KeyNotAvailableException>();
-        keyStore.LastScopeAsked.Should().Be("tenant-b");
+        recorder.LastScopeAsked.Should().Be("tenant-b");
     }
 
     [Fact]
@@ -75,7 +77,7 @@ public class ExampleHostTests : IDisposable
         var act = () => protector.ProtectAsync(anonymous, new SaveRecordRequest("invoice-7", "tenant-a", [1]), ct);
 
         await act.Should().ThrowAsync<UnauthorizedAccessException>();
-        keyStore.LastScopeAsked.Should().BeNull();
+        recorder.LastScopeAsked.Should().BeNull();
     }
 
     [Fact]
@@ -89,4 +91,22 @@ public class ExampleHostTests : IDisposable
 
     private static ClaimsPrincipal User(string name, string tenant) =>
         new(new ClaimsIdentity([new Claim(ClaimTypes.Name, name), new Claim(RecordProtector.TenantClaim, tenant)], authenticationType: "test"));
+
+    /// <summary>Test-side instrumentation: records the scope each lookup was made for, then delegates.</summary>
+    private sealed class ScopeRecorder(IKeyStore inner) : IKeyStore
+    {
+        public string? LastScopeAsked { get; private set; }
+
+        public Task<KeyRecord?> GetCurrentAsync(AgilityAlgorithm algorithm, ReadOnlyMemory<byte> context, CancellationToken cancellationToken)
+        {
+            LastScopeAsked = RecordContext.ScopeOf(context.Span);
+            return inner.GetCurrentAsync(algorithm, context, cancellationToken);
+        }
+
+        public Task<KeyRecord?> FindAsync(ReadOnlyMemory<byte> keyId, ReadOnlyMemory<byte> context, CancellationToken cancellationToken)
+        {
+            LastScopeAsked = RecordContext.ScopeOf(context.Span);
+            return inner.FindAsync(keyId, context, cancellationToken);
+        }
+    }
 }

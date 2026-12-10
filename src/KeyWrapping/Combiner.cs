@@ -24,8 +24,8 @@ namespace KeyWrapping;
 /// combiner that took the secrets alone would not tell the two points apart.
 /// </para>
 /// <para>
-/// The crypto-agility recipe (#15, planned) is to copy this layout inline under its own recipe
-/// name rather than reference this recipe, so that each recipe can be lifted on its own.
+/// The crypto-agility recipe copies this layout inline under its own recipe name rather than
+/// reference this recipe, so that each recipe can be lifted on its own.
 /// </para>
 /// </remarks>
 internal static class Combiner

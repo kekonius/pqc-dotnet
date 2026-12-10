@@ -12,9 +12,6 @@ public sealed class TenantKeyStore : IKeyStore, IDisposable
     private readonly Dictionary<string, TenantKey> byKeyId = new(StringComparer.Ordinal);
     private readonly Dictionary<string, string> currentByTenant = new(StringComparer.Ordinal);
 
-    /// <summary>The scope the last lookup was made for: test-side instrumentation only.</summary>
-    public string? LastScopeAsked { get; private set; }
-
     public void AddTenant(string tenantId)
     {
         using var p256 = ECDiffieHellman.Create(ECCurve.NamedCurves.nistP256);
@@ -28,7 +25,7 @@ public sealed class TenantKeyStore : IKeyStore, IDisposable
 
     public Task<KeyRecord?> GetCurrentAsync(AgilityAlgorithm algorithm, ReadOnlyMemory<byte> context, CancellationToken cancellationToken)
     {
-        string scope = LastScopeAsked = RecordContext.ScopeOf(context.Span);
+        string scope = RecordContext.ScopeOf(context.Span);
         KeyRecord? record = algorithm == AgilityAlgorithm.EcdhP256MLKem768 && currentByTenant.TryGetValue(scope, out string? keyId)
             ? byKeyId[keyId].ToRecord(keyId)
             : null;
@@ -37,7 +34,7 @@ public sealed class TenantKeyStore : IKeyStore, IDisposable
 
     public Task<KeyRecord?> FindAsync(ReadOnlyMemory<byte> keyId, ReadOnlyMemory<byte> context, CancellationToken cancellationToken)
     {
-        string scope = LastScopeAsked = RecordContext.ScopeOf(context.Span);
+        string scope = RecordContext.ScopeOf(context.Span);
         string id = Convert.ToHexStringLower(keyId.Span);
 
         // The scope check: another tenant's key id is "not available", exactly like an unknown one.

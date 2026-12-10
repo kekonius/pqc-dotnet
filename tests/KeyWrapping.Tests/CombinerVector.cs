@@ -1,8 +1,9 @@
 namespace KeyWrapping.Tests;
 
 /// <summary>
-/// The fixed-input combiner vector. The crypto-agility recipe (#15, planned) is to copy these
-/// literals into its own tests, never reference this file, so each recipe stays liftable. The
+/// The fixed-input combiner vector. The crypto-agility recipe copies these literals into its
+/// own tests (tests/CryptoAgility.Tests/Support/CombinerVector.cs), never referencing this file,
+/// so each recipe stays liftable. The
 /// inputs pin the input order and the <c>info</c> layout; the output bytes differ between the
 /// two recipes by design, because the recipe name in <c>info</c> is domain separation.
 /// </summary>
