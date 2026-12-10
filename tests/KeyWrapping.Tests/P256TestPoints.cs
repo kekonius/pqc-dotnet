@@ -6,9 +6,10 @@ namespace KeyWrapping.Tests;
 internal static class P256TestPoints
 {
     // FIPS 186-5 / SEC 2: the P-256 field prime.
-    private static readonly BigInteger P = BigInteger.Parse(
-        "0FFFFFFFF00000001000000000000000000000000FFFFFFFFFFFFFFFFFFFFFFFF",
-        System.Globalization.NumberStyles.HexNumber);
+    private static readonly BigInteger P = new(
+        Convert.FromHexString("FFFFFFFF00000001000000000000000000000000FFFFFFFFFFFFFFFFFFFFFFFF"),
+        isUnsigned: true,
+        isBigEndian: true);
 
     /// <summary>The negation of a point: same X, Y replaced by p − Y.</summary>
     public static byte[] Negate(ReadOnlySpan<byte> point)
