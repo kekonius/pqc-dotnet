@@ -1,4 +1,7 @@
 <Solution>
+  <Folder Name="/benchmarks/">
+    <Project Path="benchmarks/KeyWrapping.Benchmarks/KeyWrapping.Benchmarks.csproj" />
+  </Folder>
   <Folder Name="/src/">
     <Project Path="src/KeyWrapping/KeyWrapping.csproj" />
     <Project Path="src/PqcDoctor/PqcDoctor.csproj" />
