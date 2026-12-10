@@ -1,3 +1,4 @@
+using System.Buffers.Binary;
 using System.Security.Cryptography;
 
 namespace CryptoAgility;
@@ -81,6 +82,93 @@ public sealed class EnvelopeCipher
         return Seal(member, record, plaintext.Span, context.Span);
     }
 
+    /// <summary>
+    /// The payload length of an envelope, for sizing the destination of a read. Runs the same
+    /// parse as a read (format version, algorithm id on the allow-list, key id, payload length
+    /// within the maximum, exact total length, member header), so the two never disagree. No key
+    /// lookup, no crypto.
+    /// </summary>
+    /// <exception cref="EnvelopeRejectedException">The bytes are not an envelope this registry reads.</exception>
+    /// <exception cref="AlgorithmNotAllowedException">The envelope's algorithm id is not on the allow-list.</exception>
+    public int GetPayloadLength(ReadOnlyMemory<byte> envelope) => Parse(envelope.Span).PayloadLength;
+
+    /// <summary>
+    /// Reads the envelope's byte form on public data, in this order, allocating nothing: the
+    /// format version, the algorithm id against the allow-list, the key id, the length against
+    /// the maximum, the payload length, the exact total length, then the member header.
+    /// </summary>
+    private ParsedEnvelope Parse(ReadOnlySpan<byte> bytes)
+    {
+        // Key-wrapping T2: no field is read before its length is known to be present, and no size
+        // comes from the input except the key id's (at most 255) and the payload's (at most the
+        // maximum, and only once the total length is known to be within it).
+        if (bytes.IsEmpty)
+        {
+            throw Malformed("the input is empty.");
+        }
+
+        if (bytes[0] != AgilityRegistry.FormatVersion)
+        {
+            throw new EnvelopeRejectedException(
+                EnvelopeRejection.UnknownFormatVersion, $"format version {bytes[0]} is not one this recipe reads.");
+        }
+
+        if (bytes.Length < 3)
+        {
+            throw Malformed("the input ends before the algorithm id.");
+        }
+
+        // R4: checked on public bytes before anything else about the member, and before the key
+        // store, so a not-allowed id never reaches it (S2).
+        var algorithm = (AgilityAlgorithm)BinaryPrimitives.ReadUInt16BigEndian(bytes[1..]);
+        if (!registry.IsAllowed(algorithm))
+        {
+            throw new AlgorithmNotAllowedException(algorithm);
+        }
+
+        if (bytes.Length < EnvelopeLayout.LabelSize)
+        {
+            throw Malformed("the input ends before the key id length.");
+        }
+
+        Member member = Member.For(algorithm);
+        int keyIdLength = bytes[3];
+        int minimum = EnvelopeLayout.EnvelopeLength(member, keyIdLength, payloadLength: 0);
+
+        // D5: an envelope longer than the maximum plus this member's overhead is refused here,
+        // before anything is allocated for it.
+        if (bytes.Length - minimum > registry.MaxPayloadSize)
+        {
+            throw new EnvelopeRejectedException(
+                EnvelopeRejection.PayloadTooLarge,
+                $"the envelope is {bytes.Length} bytes; this registry reads at most {(long)minimum + registry.MaxPayloadSize}.");
+        }
+
+        if (bytes.Length < minimum)
+        {
+            throw Malformed($"the input is {bytes.Length} bytes; a key id of {keyIdLength} bytes needs at least {minimum}.");
+        }
+
+        int payloadLength = BinaryPrimitives.ReadInt32BigEndian(bytes[(EnvelopeLayout.LabelSize + keyIdLength)..]);
+        if (payloadLength > registry.MaxPayloadSize)
+        {
+            throw new EnvelopeRejectedException(
+                EnvelopeRejection.PayloadTooLarge,
+                $"the payload length is {payloadLength} bytes; this registry's maximum is {registry.MaxPayloadSize}.");
+        }
+
+        if (payloadLength < 0 || bytes.Length != minimum + payloadLength)
+        {
+            throw Malformed($"the input is {bytes.Length} bytes, which does not match its key id and payload lengths.");
+        }
+
+        int prefixLength = EnvelopeLayout.PrefixLength(keyIdLength);
+        member.ValidateHeader(bytes.Slice(prefixLength, member.HeaderSize));
+        return new ParsedEnvelope(member, keyIdLength, payloadLength, prefixLength + member.HeaderSize);
+    }
+
+    private static EnvelopeRejectedException Malformed(string detail) => new(EnvelopeRejection.Malformed, detail);
+
     private static byte[] Seal(Member member, KeyRecord record, ReadOnlySpan<byte> plaintext, ReadOnlySpan<byte> context)
     {
         ReadOnlySpan<byte> keyId = record.KeyId.Span;
@@ -136,4 +224,18 @@ public sealed class EnvelopeCipher
 
         return record ?? throw new KeyNotAvailableException();
     }
+}
+
+/// <summary>Where the fields of a parsed envelope are: every length checked, nothing copied.</summary>
+internal readonly record struct ParsedEnvelope(Member Member, int KeyIdLength, int PayloadLength, int HeaderLength)
+{
+    public Range KeyId => EnvelopeLayout.LabelSize..(EnvelopeLayout.LabelSize + KeyIdLength);
+
+    public Range MemberHeader => (HeaderLength - Member.HeaderSize)..HeaderLength;
+
+    public Range Nonce => HeaderLength..(HeaderLength + EnvelopeLayout.NonceSize);
+
+    public Range Ciphertext => (HeaderLength + EnvelopeLayout.NonceSize)..(HeaderLength + EnvelopeLayout.NonceSize + PayloadLength);
+
+    public Range Tag => (HeaderLength + EnvelopeLayout.NonceSize + PayloadLength)..;
 }

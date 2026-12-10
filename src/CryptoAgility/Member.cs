@@ -45,6 +45,14 @@ internal abstract class Member
         }
     }
 
+    /// <summary>
+    /// Checks the member header on public data, before any key agreement. Its length is already
+    /// exact; a member with an ephemeral point validates it here (key-wrapping T4).
+    /// </summary>
+    public virtual void ValidateHeader(ReadOnlySpan<byte> memberHeader)
+    {
+    }
+
     /// <summary>Generates this member's header for one recipient and derives the AES-256 key.</summary>
     public abstract void Seal(KeyRecord recipient, Span<byte> memberHeader, Span<byte> key);
 
@@ -81,6 +89,17 @@ internal abstract class Member
         return ephemeral.DeriveRawSecretAgreement(recipientPublicKey);
     }
 
+    protected static void CheckEphemeralPoint(ReadOnlySpan<byte> point)
+    {
+        // Key-wrapping T4: the point is attacker-controlled and meets the static private key in ECDH.
+        if (!P256Point.IsValidUncompressed(point))
+        {
+            throw new EnvelopeRejectedException(
+                EnvelopeRejection.InvalidEphemeralPoint,
+                "the ephemeral P-256 public key is not an uncompressed point on the curve.");
+        }
+    }
+
     private static readonly string[] P256Names = ["nistP256", "ECDSA_P256", "ECDH_P256", "secp256r1", "prime256v1"];
 }
 
@@ -94,6 +113,8 @@ internal sealed class ClassicalMember : Member
     public override int HeaderSize => P256Point.Size;
 
     public override bool IsSupported(IAgilityPlatform platform) => platform.IsEcdhP256Supported;
+
+    public override void ValidateHeader(ReadOnlySpan<byte> memberHeader) => CheckEphemeralPoint(memberHeader);
 
     public override void Seal(KeyRecord recipient, Span<byte> memberHeader, Span<byte> key)
     {
@@ -129,6 +150,8 @@ internal sealed class HybridMember : Member
     public override int HeaderSize => P256Point.Size + CiphertextSize;
 
     public override bool IsSupported(IAgilityPlatform platform) => platform.IsEcdhP256Supported && platform.IsMLKemSupported;
+
+    public override void ValidateHeader(ReadOnlySpan<byte> memberHeader) => CheckEphemeralPoint(memberHeader[..P256Point.Size]);
 
     public override void Seal(KeyRecord recipient, Span<byte> memberHeader, Span<byte> key)
     {
