@@ -108,7 +108,7 @@ docker run --rm -e PQC_REQUIRED=1 -v "$PWD":/repo -w /repo mcr.microsoft.com/dot
 $env:PQC_REQUIRED = '1'; dotnet test --project tests/CryptoAgility.Tests
 ```
 
-Each control has a test that fails when the control is removed. The test names carry the threat ids from the [threat model](../../docs/security/agility-envelope.md). Benchmark figures, with the machine that produced them, are in [`benchmarks/CryptoAgility.Benchmarks/RESULTS.md`](../../benchmarks/CryptoAgility.Benchmarks/RESULTS.md).
+Each control has a test that fails when the control is removed. The test names carry the threat ids from the [threat model](../../docs/security/agility-envelope.md). Benchmark figures, with the machine that produced them, are in [`benchmarks/CryptoAgility.Benchmarks/RESULTS.md`](../../benchmarks/CryptoAgility.Benchmarks/RESULTS.md): on a throttled laptop, a median of about 0.28 ms to write and 0.33 ms to read a classical envelope, 0.46 ms and 0.50 ms for the hybrid, and 0.18 ms and 0.20 ms for PQC-only, each including one key import.
 
 ### Your key store
 
