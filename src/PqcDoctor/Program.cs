@@ -1,3 +1,3 @@
 using PqcDoctor;
 
-return DoctorCli.Run(args, CapabilityProbe.Run(), Console.Out, Console.Error);
+return DoctorCli.Run(args, ThisMachine.Probe(), Console.Out, Console.Error);

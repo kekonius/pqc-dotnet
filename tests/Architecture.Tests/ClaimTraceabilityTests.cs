@@ -21,6 +21,7 @@ public class ClaimTraceabilityTests
     [Theory]
     [InlineData("OpenSSL 3.5.6 fixes CVE-2026-2673.")]
     [InlineData("Windows Server 2025 needs KB5099536.")]
+    [InlineData("Windows Server 2025 needs KB 5099536.")]
     [InlineData("Composite signatures for JOSE are in draft-ietf-jose-pq-composite-sigs.")]
     [InlineData("The hybrid group is defined in RFC10024.")]
     public void Every_kind_of_claim_needs_a_source(string paragraph)
@@ -33,6 +34,14 @@ public class ClaimTraceabilityTests
     {
         string paragraph = "See [RFC 9964](https://www.rfc-editor.org/rfc/rfc9964).";
 
+        ReadmeRules.UnsourcedParagraphs(paragraph).Should().ContainSingle();
+    }
+
+    [Theory]
+    [InlineData("See [RFC 9964](https://example.com/docs/research/jose.md).")]
+    [InlineData("See [RFC 9964](docs/research/).")]
+    public void An_external_URL_or_the_bare_folder_is_not_a_source(string paragraph)
+    {
         ReadmeRules.UnsourcedParagraphs(paragraph).Should().ContainSingle();
     }
 

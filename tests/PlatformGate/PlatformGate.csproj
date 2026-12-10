@@ -5,5 +5,7 @@
   -->
   <ItemGroup>
     <PackageReference Include="xunit.v3.assert" Version="4.0.4" />
+    <!-- Lets the gate's self-test drive the core with a faked support check. -->
+    <InternalsVisibleTo Include="PlatformGate.Tests" />
   </ItemGroup>
 </Project>

@@ -4,8 +4,8 @@ namespace Architecture.Tests;
 
 /// <summary>
 /// Claim traceability: a README paragraph that names an RFC, a CVE, a Windows KB or an IETF
-/// draft must link to a findings file under docs/research/. Reads the repo only; it does not
-/// check that the link resolves or what the source says.
+/// draft must link to a Markdown findings file under docs/research/ by a repo-relative path.
+/// Reads the repo only; it does not check that the link resolves or what the source says.
 /// </summary>
 internal static partial class ReadmeRules
 {
@@ -34,12 +34,18 @@ internal static partial class ReadmeRules
         return inline || referenced;
     }
 
-    private static bool IsResearch(string target) => target.Contains("docs/research/", StringComparison.Ordinal);
+    // A repo-relative link to a file in docs/research/: not an external URL, not the folder itself.
+    private static bool IsResearch(string target) =>
+        !target.Contains("://", StringComparison.Ordinal)
+        && ResearchFile().IsMatch(target);
+
+    [GeneratedRegex(@"(?:^|/)docs/research/[^/#?]+\.md(?:#.*)?$")]
+    private static partial Regex ResearchFile();
 
     [GeneratedRegex(@"\n[ \t]*\n")]
     private static partial Regex ParagraphSplit();
 
-    [GeneratedRegex(@"\bRFC ?\d{3,5}\b|\bCVE-\d{4}-\d{4,}\b|\bKB\d{6,8}\b|\bdraft-[a-z0-9]+(?:-[a-z0-9]+)+")]
+    [GeneratedRegex(@"\bRFC ?\d{3,5}\b|\bCVE-\d{4}-\d{4,}\b|\bKB ?\d{6,8}\b|\bdraft-[a-z0-9]+(?:-[a-z0-9]+)+")]
     private static partial Regex Claim();
 
     [GeneratedRegex(@"\]\((?<target>[^)\s]+)[^)]*\)")]

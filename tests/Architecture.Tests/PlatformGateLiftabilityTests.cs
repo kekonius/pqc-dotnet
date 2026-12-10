@@ -5,10 +5,7 @@ public class PlatformGateLiftabilityTests
     [Fact]
     public void The_platform_gate_is_one_source_file()
     {
-        var sources = Directory
-            .EnumerateFiles(Repo.Path("tests", "PlatformGate"), "*.cs", SearchOption.AllDirectories)
-            .Select(Repo.Relative)
-            .Where(path => !path.Contains("/obj/", StringComparison.Ordinal) && !path.Contains("/bin/", StringComparison.Ordinal));
+        var sources = Repo.Files(Repo.Path("tests", "PlatformGate"), "*.cs").Select(Repo.Relative);
 
         sources.Should().Equal(["tests/PlatformGate/Pqc.cs"], "a reader copies the gate along with a recipe as one file");
     }

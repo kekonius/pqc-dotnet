@@ -15,7 +15,9 @@ concurrency:
 jobs:
   # Ubuntu 24.04 carries OpenSSL 3.0, which has no ML-KEM or ML-DSA. Every .NET step runs
   # inside the Alpine SDK image (OpenSSL 3.5) instead, and the tests run with PQC_REQUIRED=1
-  # so that a skipped PQC test fails the build.
+  # so that a skipped PQC test fails the build. Each step is a plain `docker run` (the Verify
+  # row of docs/agents/packs/csharp-recipes.md) rather than a job-level container, so the
+  # commands are the ones a contributor runs locally.
   linux-alpine:
     name: linux-alpine
     runs-on: ubuntu-24.04

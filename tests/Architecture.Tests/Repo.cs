@@ -11,9 +11,12 @@ internal static class Repo
         System.IO.Path.GetRelativePath(Root, path).Replace('\\', '/');
 
     /// <summary>Every README.md in the checkout, outside build output and dot-folders.</summary>
-    public static IEnumerable<string> Readmes() =>
+    public static IEnumerable<string> Readmes() => Files(Root, "README.md");
+
+    /// <summary>Files under a directory that match a pattern, outside build output and dot-folders.</summary>
+    public static IEnumerable<string> Files(string directory, string pattern) =>
         Directory
-            .EnumerateFiles(Root, "README.md", SearchOption.AllDirectories)
+            .EnumerateFiles(directory, pattern, SearchOption.AllDirectories)
             .Where(path => !Relative(path).Split('/').Any(IsExcluded));
 
     private static bool IsExcluded(string segment) =>

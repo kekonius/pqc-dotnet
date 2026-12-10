@@ -3,13 +3,13 @@ using System.Security.Cryptography;
 
 namespace PqcDoctor;
 
-/// <summary>Builds the capability record for the machine this process runs on.</summary>
-public static class CapabilityProbe
+/// <summary>Runs every capability probe on the machine this process runs on.</summary>
+public static class ThisMachine
 {
-    public static CapabilityRecord Run() => new(
+    public static CapabilityRecord Probe() => new(
         [
-            new Capability("MLKem", MLKem.IsSupported),
-            new Capability("MLDsa", MLDsa.IsSupported),
+            new Capability(nameof(MLKem), MLKem.IsSupported),
+            new Capability(nameof(MLDsa), MLDsa.IsSupported),
         ],
         CryptoLibrary(),
         RuntimeInformation.OSDescription,
