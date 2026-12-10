@@ -36,10 +36,8 @@ When set to `yes`, external PRs (author association `CONTRIBUTOR`, `FIRST_TIME_C
 
 Every exception names the ticket that removes it. This list may only shrink: adding an entry takes an ADR.
 
-- **Windows runs `pqc-doctor` only, no tests.** Removed by the Windows enforcement ticket (Windows tests with `PQC_REQUIRED=1`, blocked by the first doctor report).
-- **Windows hybrid TLS may be proven by hand.** Applies only if the Windows Schannel spike takes its fallback; the README then documents the manual proof. Removed by the ticket that automates the Windows probe.
-
-When `to-tickets` creates these tickets, replace each description with its `#N`.
+- **Windows runs `pqc-doctor` only, no tests.** Removed by #7.
+- **Windows hybrid TLS may be proven by hand.** Applies only if the Windows Schannel spike takes its fallback; the README then documents the manual proof. Removed by #12 if the spike (#9) finds the probe can be automated; otherwise #12 keeps it and documents the hand proof.
 
 ## Backlog
 
