@@ -10,6 +10,15 @@ internal static class Repo
     public static string Relative(string path) =>
         System.IO.Path.GetRelativePath(Root, path).Replace('\\', '/');
 
+    /// <summary>Every README.md in the checkout, outside build output and dot-folders.</summary>
+    public static IEnumerable<string> Readmes() =>
+        Directory
+            .EnumerateFiles(Root, "README.md", SearchOption.AllDirectories)
+            .Where(path => !Relative(path).Split('/').Any(IsExcluded));
+
+    private static bool IsExcluded(string segment) =>
+        segment is "bin" or "obj" or "node_modules" || segment.StartsWith('.');
+
     private static string FindRoot()
     {
         for (var dir = new DirectoryInfo(AppContext.BaseDirectory); dir is not null; dir = dir.Parent)
