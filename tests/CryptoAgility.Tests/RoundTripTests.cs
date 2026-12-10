@@ -142,9 +142,10 @@ public class RoundTripTests : IDisposable
     [InlineData(AgilityAlgorithm.MLKem768, AgilityAlgorithm.EcdhP256MLKem768)]
     public async Task Read_AlgorithmIdSwappedToOtherAllowedMember_Fails(AgilityAlgorithm writtenAs, AgilityAlgorithm swappedTo)
     {
-        // T1: both ids are allowed. The swap fails at the exact-length parse (T2); were the
-        // lengths equal, the record check (S2), the associated data and the per-member info
-        // would each refuse it in turn.
+        // T1: both ids are allowed. Every pair of members has a different fixed overhead, so the
+        // swap is refused at the exact-length parse, before the key store is asked. The later
+        // layers (the record check S2, the id in the associated data, and each member's own
+        // info, pinned by Members_SameSharedSecrets_DeriveDifferentKeys) would refuse it in turn.
         Pqc.RequireMLKem();
         CancellationToken ct = TestContext.Current.CancellationToken;
         byte[] envelope = await bed.Cipher(writtenAs).WriteAsync(Payload, cancellationToken: ct);
@@ -152,7 +153,8 @@ public class RoundTripTests : IDisposable
 
         var act = () => bed.Cipher(swappedTo).ReadToArrayAsync(envelope, cancellationToken: ct);
 
-        await act.Should().ThrowAsync<System.Security.Cryptography.CryptographicException>();
+        (await act.Should().ThrowAsync<EnvelopeRejectedException>()).Which.Reason.Should().Be(EnvelopeRejection.Malformed);
+        bed.Store.FindCalls.Should().Be(0);
     }
 
     [Fact]

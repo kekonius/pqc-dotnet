@@ -22,6 +22,13 @@ public class ReadControlTests
         var act = () => scenario.ReadAsync("record of another algorithm", new byte[ReadScenario.Payload.Length]);
 
         (await act.Should().ThrowAsync<EnvelopeRejectedException>()).Which.Reason.Should().Be(EnvelopeRejection.KeyAlgorithmMismatch);
+
+        // The counting fake: with this id off the allow-list, the same envelope never reaches
+        // the key store, so the store is no oracle for retired ids.
+        int lookupsSoFar = scenario.Store.FindCalls;
+        var notAllowed = () => scenario.ReadAsync("algorithm id not on the allow-list", new byte[ReadScenario.Payload.Length]);
+        await notAllowed.Should().ThrowAsync<AlgorithmNotAllowedException>();
+        scenario.Store.FindCalls.Should().Be(lookupsSoFar);
     }
 
     [Fact]

@@ -20,33 +20,35 @@ internal static class EnvelopeLayout
     public const int NonceSize = 12;
     public const int TagSize = 16;
 
-    /// <summary>Version, algorithm id and key id length.</summary>
-    public const int LabelSize = 1 + 2 + 1;
+    /// <summary>The leading fields before the key id: version, algorithm id and key id length.</summary>
+    public const int LeadingFieldsSize = 1 + 2 + 1;
     public const int PayloadLengthSize = 4;
 
     /// <summary>Everything but the key id and the payload: the member's fixed overhead.</summary>
-    public static int FixedOverhead(Member member) => LabelSize + PayloadLengthSize + member.HeaderSize + NonceSize + TagSize;
+    public static int FixedOverhead(Member member) => LeadingFieldsSize + PayloadLengthSize + member.HeaderSize + NonceSize + TagSize;
 
-    public static int PrefixLength(int keyIdLength) => LabelSize + keyIdLength + PayloadLengthSize;
+    /// <summary>The header up to the member header: leading fields, key id, payload length.</summary>
+    public static int CommonHeaderLength(int keyIdLength) => LeadingFieldsSize + keyIdLength + PayloadLengthSize;
 
-    public static int HeaderLength(Member member, int keyIdLength) => PrefixLength(keyIdLength) + member.HeaderSize;
+    public static int HeaderLength(Member member, int keyIdLength) => CommonHeaderLength(keyIdLength) + member.HeaderSize;
 
     public static int EnvelopeLength(Member member, int keyIdLength, int payloadLength) =>
         FixedOverhead(member) + keyIdLength + payloadLength;
 
-    public static void WritePrefix(Span<byte> destination, AgilityAlgorithm algorithm, ReadOnlySpan<byte> keyId, int payloadLength)
+    public static void WriteCommonHeader(Span<byte> destination, AgilityAlgorithm algorithm, ReadOnlySpan<byte> keyId, int payloadLength)
     {
         destination[0] = AgilityRegistry.FormatVersion;
         BinaryPrimitives.WriteUInt16BigEndian(destination[1..], (ushort)algorithm);
         destination[3] = (byte)keyId.Length;
-        keyId.CopyTo(destination[LabelSize..]);
-        BinaryPrimitives.WriteInt32BigEndian(destination[(LabelSize + keyId.Length)..], payloadLength);
+        keyId.CopyTo(destination[LeadingFieldsSize..]);
+        BinaryPrimitives.WriteInt32BigEndian(destination[(LeadingFieldsSize + keyId.Length)..], payloadLength);
     }
 
     /// <summary>
     /// header ‖ 4-byte big-endian context length ‖ context. The header delimits itself (the key
-    /// id and the payload have length fields) and the context carries its own length, so two
-    /// different (header, context) pairs never give the same bytes (key-wrapping T1b).
+    /// id has a length prefix and the member header's size is fixed by the algorithm id) and the
+    /// context carries its own length, so two different (header, context) pairs never give the
+    /// same bytes (key-wrapping T1b).
     /// </summary>
     public static byte[] AssociatedData(ReadOnlySpan<byte> header, ReadOnlySpan<byte> context)
     {

@@ -200,7 +200,7 @@ public sealed class EnvelopeCipher
             throw new AlgorithmNotAllowedException(algorithm);
         }
 
-        if (bytes.Length < EnvelopeLayout.LabelSize)
+        if (bytes.Length < EnvelopeLayout.LeadingFieldsSize)
         {
             throw Malformed("the input ends before the key id length.");
         }
@@ -223,7 +223,7 @@ public sealed class EnvelopeCipher
             throw Malformed($"the input is {bytes.Length} bytes; a key id of {keyIdLength} bytes needs at least {minimum}.");
         }
 
-        int payloadLength = BinaryPrimitives.ReadInt32BigEndian(bytes[(EnvelopeLayout.LabelSize + keyIdLength)..]);
+        int payloadLength = BinaryPrimitives.ReadInt32BigEndian(bytes[(EnvelopeLayout.LeadingFieldsSize + keyIdLength)..]);
         if (payloadLength > registry.MaxPayloadSize)
         {
             throw new EnvelopeRejectedException(
@@ -236,9 +236,9 @@ public sealed class EnvelopeCipher
             throw Malformed($"the input is {bytes.Length} bytes, which does not match its key id and payload lengths.");
         }
 
-        int prefixLength = EnvelopeLayout.PrefixLength(keyIdLength);
-        member.ValidateHeader(bytes.Slice(prefixLength, member.HeaderSize));
-        return new ParsedEnvelope(member, keyIdLength, payloadLength, prefixLength + member.HeaderSize);
+        var parsed = new ParsedEnvelope(member, keyIdLength, payloadLength);
+        member.ValidateHeader(bytes[parsed.MemberHeader]);
+        return parsed;
     }
 
     /// <summary>The checks on the key store's answer, on read: S3, then S2, then T7.</summary>
@@ -293,26 +293,21 @@ public sealed class EnvelopeCipher
     private static byte[] Seal(Member member, KeyRecord record, ReadOnlySpan<byte> plaintext, ReadOnlySpan<byte> context)
     {
         ReadOnlySpan<byte> keyId = record.KeyId.Span;
-        int headerLength = EnvelopeLayout.HeaderLength(member, keyId.Length);
+        var layout = new ParsedEnvelope(member, keyId.Length, plaintext.Length);
         byte[] envelope = new byte[EnvelopeLayout.EnvelopeLength(member, keyId.Length, plaintext.Length)];
-        EnvelopeLayout.WritePrefix(envelope, member.Id, keyId, plaintext.Length);
+        EnvelopeLayout.WriteCommonHeader(envelope, member.Id, keyId, plaintext.Length);
 
         Span<byte> key = stackalloc byte[Combiner.KeySize];
         try
         {
-            member.Seal(record, envelope.AsSpan(EnvelopeLayout.PrefixLength(keyId.Length), member.HeaderSize), key);
+            member.Seal(record, envelope.AsSpan()[layout.MemberHeader], key);
 
             // A fresh random nonce for this single encryption; the key is fresh too.
-            Span<byte> nonce = envelope.AsSpan(headerLength, EnvelopeLayout.NonceSize);
+            Span<byte> nonce = envelope.AsSpan()[layout.Nonce];
             RandomNumberGenerator.Fill(nonce);
-            byte[] associatedData = EnvelopeLayout.AssociatedData(envelope.AsSpan(0, headerLength), context);
+            byte[] associatedData = EnvelopeLayout.AssociatedData(envelope.AsSpan(0, layout.HeaderLength), context);
             using var aes = new AesGcm(key, EnvelopeLayout.TagSize);
-            aes.Encrypt(
-                nonce,
-                plaintext,
-                envelope.AsSpan(headerLength + EnvelopeLayout.NonceSize, plaintext.Length),
-                envelope.AsSpan(envelope.Length - EnvelopeLayout.TagSize),
-                associatedData);
+            aes.Encrypt(nonce, plaintext, envelope.AsSpan()[layout.Ciphertext], envelope.AsSpan()[layout.Tag], associatedData);
             return envelope;
         }
         finally
@@ -347,10 +342,15 @@ public sealed class EnvelopeCipher
     }
 }
 
-/// <summary>Where the fields of a parsed envelope are: every length checked, nothing copied.</summary>
-internal readonly record struct ParsedEnvelope(Member Member, int KeyIdLength, int PayloadLength, int HeaderLength)
+/// <summary>
+/// Where an envelope's fields are, for one member, key id length and payload length: the one
+/// description of the layout that both writing and reading slice by. Nothing is copied.
+/// </summary>
+internal readonly record struct ParsedEnvelope(Member Member, int KeyIdLength, int PayloadLength)
 {
-    public Range KeyId => EnvelopeLayout.LabelSize..(EnvelopeLayout.LabelSize + KeyIdLength);
+    public int HeaderLength => EnvelopeLayout.HeaderLength(Member, KeyIdLength);
+
+    public Range KeyId => EnvelopeLayout.LeadingFieldsSize..(EnvelopeLayout.LeadingFieldsSize + KeyIdLength);
 
     public Range MemberHeader => (HeaderLength - Member.HeaderSize)..HeaderLength;
 

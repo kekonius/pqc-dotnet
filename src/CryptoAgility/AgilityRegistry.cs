@@ -51,16 +51,16 @@ public sealed class AgilityRegistry
         ArgumentNullException.ThrowIfNull(options);
 
         // T6: copy every value once, here, into a frozen set.
-        FrozenSet<AgilityAlgorithm> copy = options.AllowedAlgorithms.ToFrozenSet();
+        FrozenSet<AgilityAlgorithm> allowList = options.AllowedAlgorithms.ToFrozenSet();
         AgilityAlgorithm configuredDefault = options.DefaultAlgorithm;
         int configuredMaximum = options.MaxPayloadSize;
 
-        if (copy.Count == 0)
+        if (allowList.Count == 0)
         {
             throw new ArgumentException("The allow-list is empty: it must name at least one algorithm id.", nameof(options));
         }
 
-        AgilityAlgorithm[] unknown = copy.Where(id => !Member.IsImplemented(id)).Order().ToArray();
+        AgilityAlgorithm[] unknown = allowList.Where(id => !Member.IsImplemented(id)).Order().ToArray();
         if (unknown.Length > 0)
         {
             throw new ArgumentException(
@@ -68,7 +68,7 @@ public sealed class AgilityRegistry
                 nameof(options));
         }
 
-        if (!copy.Contains(configuredDefault))
+        if (!allowList.Contains(configuredDefault))
         {
             throw new ArgumentException(
                 $"The default algorithm id {AgilityAlgorithmText.Hex(configuredDefault)} is not on the allow-list.", nameof(options));
@@ -80,7 +80,7 @@ public sealed class AgilityRegistry
                 nameof(options), configuredMaximum, $"The maximum payload size must be between 1 and {MaxPayloadSizeLimit} bytes.");
         }
 
-        foreach (AgilityAlgorithm id in copy.Order())
+        foreach (AgilityAlgorithm id in allowList.Order())
         {
             if (!Member.For(id).IsSupported(platform))
             {
@@ -90,7 +90,7 @@ public sealed class AgilityRegistry
             }
         }
 
-        allowed = copy;
+        allowed = allowList;
         defaultAlgorithm = configuredDefault;
         maxPayloadSize = configuredMaximum;
     }

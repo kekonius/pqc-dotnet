@@ -22,7 +22,7 @@ public sealed class EnvelopeInfo
 
 /// <summary>
 /// The result of <see cref="EnvelopeCipher.ReadToArrayAsync"/>: a new array holding the
-/// plaintext, and the envelope's labels. The caller owns the array and must clear it with
+/// plaintext, and the envelope's algorithm id and key id. The caller owns the array and must clear it with
 /// <c>CryptographicOperations.ZeroMemory</c> when done; prefer the overload that writes into a
 /// caller-provided buffer.
 /// </summary>
