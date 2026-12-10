@@ -3,4 +3,7 @@
     <ProjectReference Include="../../src/KeyWrapping/KeyWrapping.csproj" />
     <ProjectReference Include="../PlatformGate/PlatformGate.csproj" />
   </ItemGroup>
+  <ItemGroup>
+    <None Include="Vectors/*.json" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
 </Project>
