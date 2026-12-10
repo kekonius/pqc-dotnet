@@ -44,6 +44,10 @@ _Avoid_: Encrypted key, key blob, envelope
 The output of the crypto-agility layer: format version, algorithm id, key id and payload. It is what lets a system rotate its default algorithm without a format change.
 _Avoid_: Wrapper, container, wrapped key
 
+**Member**:
+One algorithm id's way of agreeing a key inside the crypto-agility layer: classical, hybrid or PQC-only. Members differ only in key exchange; the envelope seals the payload the same way for all of them.
+_Avoid_: Provider, scheme, suite, strategy
+
 **Rotation**:
 Changing the default algorithm id a writer uses, while readers keep accepting the previous ids on their allow-list until those are retired. The chain runs classical, then hybrid, then PQC-only.
 _Avoid_: Migration (for the data itself), upgrade

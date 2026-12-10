@@ -1,0 +1,7 @@
+# Decisions
+
+| ADR | Title | Status |
+| --- | ----- | ------ |
+| [ADR-0001](ADR-0001-key-wrapping-hybrid-uses-p256.md) | Hybrid key wrapping uses ECDH P-256 with ML-KEM-768 | Accepted |
+| [ADR-0002](ADR-0002-agility-recipe-disposes-key-records.md) | The crypto-agility recipe disposes every key record it receives | Accepted |
+| [ADR-0003](ADR-0003-agility-envelope-carries-payload-length.md) | The crypto-agility envelope header carries the payload length | Accepted |

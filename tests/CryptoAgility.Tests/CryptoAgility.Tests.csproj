@@ -1,0 +1,6 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <ProjectReference Include="../../src/CryptoAgility/CryptoAgility.csproj" />
+    <ProjectReference Include="../PlatformGate/PlatformGate.csproj" />
+  </ItemGroup>
+</Project>
