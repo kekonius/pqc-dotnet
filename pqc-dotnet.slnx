@@ -1,2 +1,11 @@
 <Solution>
+  <Folder Name="/src/">
+    <Project Path="src/PqcDoctor/PqcDoctor.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/Architecture.Tests/Architecture.Tests.csproj" />
+    <Project Path="tests/PlatformGate.Tests/PlatformGate.Tests.csproj" />
+    <Project Path="tests/PlatformGate/PlatformGate.csproj" />
+    <Project Path="tests/PqcDoctor.Tests/PqcDoctor.Tests.csproj" />
+  </Folder>
 </Solution>

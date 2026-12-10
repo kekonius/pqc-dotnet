@@ -29,7 +29,7 @@ When set to `yes`, external PRs (author association `CONTRIBUTOR`, `FIRST_TIME_C
 - **PR title**: same style as the commits. **PR body**: what changed and why, then `Closes #<issue>`.
 - **Create**: `gh pr create --base main --title "..." --body "..."`.
 - **Merge method**: squash. `gh pr merge <number> --squash --delete-branch`.
-- **CI checks to wait for**: none yet; the repo has no workflows. The required checks will be the Linux job (Alpine SDK container, `PQC_REQUIRED=1`) and the Windows job, added by the walking-skeleton ticket. That ticket must replace this line with the job names and turn on branch protection on `main` requiring both. Once they exist, `gh pr checks <number> --watch` blocks until they finish.
+- **CI checks to wait for**: `linux-alpine` (every .NET step inside the `sdk:10.0-alpine` image, tests with `PQC_REQUIRED=1`) and `windows-doctor` (builds and runs `pqc-doctor`, publishes the `pqc-doctor-windows` report). The `main` ruleset requires both. `gh pr checks <number> --watch` blocks until they finish.
 - **Auto-merge policy**: `land` merges once every check is green and the PR has no requested changes. A red check is never merged around.
 
 ### CI exceptions

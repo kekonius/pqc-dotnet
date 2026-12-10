@@ -1,0 +1,6 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Fixture: a recipe with a package reference and no project reference. -->
+  <ItemGroup>
+    <PackageReference Include="Some.Package" Version="1.0.0" />
+  </ItemGroup>
+</Project>

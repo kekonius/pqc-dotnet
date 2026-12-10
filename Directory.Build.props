@@ -1,0 +1,16 @@
+<Project>
+  <!--
+    Shared settings for every project. This file never opts in to SYSLIB5006:
+    a recipe that needs experimental PQC API opts in inside its own .csproj, beside a
+    comment naming the member, so a project that builds without the opt-in is proven
+    to use stable API only.
+  -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <LangVersion>latest</LangVersion>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <AnalysisLevel>latest-recommended</AnalysisLevel>
+    <EnforceCodeStyleInBuild>true</EnforceCodeStyleInBuild>
+  </PropertyGroup>
+</Project>

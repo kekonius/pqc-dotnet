@@ -1,0 +1,8 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Stable API only: this project never opts in to SYSLIB5006. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <AssemblyName>pqc-doctor</AssemblyName>
+    <RootNamespace>PqcDoctor</RootNamespace>
+  </PropertyGroup>
+</Project>

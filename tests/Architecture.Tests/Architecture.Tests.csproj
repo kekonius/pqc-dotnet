@@ -1,0 +1,3 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Reads the repository on disk. It references no project, so it can judge them all. -->
+</Project>
