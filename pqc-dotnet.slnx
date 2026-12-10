@@ -1,2 +1,6 @@
 <Solution>
+  <Folder Name="/tests/">
+    <Project Path="tests/PlatformGate.Tests/PlatformGate.Tests.csproj" />
+    <Project Path="tests/PlatformGate/PlatformGate.csproj" />
+  </Folder>
 </Solution>

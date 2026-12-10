@@ -1,0 +1,9 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    The platform gate. Pqc.cs is this project's only source file and depends on nothing
+    else in the repo: copy it, with a reference to xunit.v3.assert, alongside a recipe.
+  -->
+  <ItemGroup>
+    <PackageReference Include="xunit.v3.assert" Version="4.0.4" />
+  </ItemGroup>
+</Project>
