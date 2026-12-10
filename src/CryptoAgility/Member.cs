@@ -56,6 +56,12 @@ internal abstract class Member
     /// <summary>Generates this member's header for one recipient and derives the AES-256 key.</summary>
     public abstract void Seal(KeyRecord recipient, Span<byte> memberHeader, Span<byte> key);
 
+    /// <summary>
+    /// Agrees with the recipient's private key on a parsed, validated member header and derives
+    /// the AES-256 key. Runs only after every check on public data and on the record.
+    /// </summary>
+    public abstract void Open(KeyRecord recipient, ReadOnlySpan<byte> memberHeader, Span<byte> key);
+
     protected abstract bool MaterialMatches(KeyRecord record);
 
     protected static bool IsP256(ECDiffieHellman? key)
@@ -100,6 +106,14 @@ internal abstract class Member
         }
     }
 
+    /// <summary>ECDH of the recipient's private key with a validated ephemeral point; the caller clears the secret.</summary>
+    protected static byte[] AgreeStatic(ECDiffieHellman recipient, ReadOnlySpan<byte> ephemeralPoint)
+    {
+        using var ephemeral = ECDiffieHellman.Create(P256Point.Decode(ephemeralPoint));
+        using ECDiffieHellmanPublicKey ephemeralPublicKey = ephemeral.PublicKey;
+        return recipient.DeriveRawSecretAgreement(ephemeralPublicKey);
+    }
+
     private static readonly string[] P256Names = ["nistP256", "ECDSA_P256", "ECDH_P256", "secp256r1", "prime256v1"];
 }
 
@@ -123,6 +137,24 @@ internal sealed class ClassicalMember : Member
         try
         {
             ecdhSecret = AgreeEphemeral(p256, memberHeader);
+            Combiner.DeriveClassical(ecdhSecret, memberHeader, PublicPoint(p256), key);
+        }
+        finally
+        {
+            if (ecdhSecret is not null)
+            {
+                CryptographicOperations.ZeroMemory(ecdhSecret);
+            }
+        }
+    }
+
+    public override void Open(KeyRecord recipient, ReadOnlySpan<byte> memberHeader, Span<byte> key)
+    {
+        ECDiffieHellman p256 = recipient.P256!;
+        byte[]? ecdhSecret = null;
+        try
+        {
+            ecdhSecret = AgreeStatic(p256, memberHeader);
             Combiner.DeriveClassical(ecdhSecret, memberHeader, PublicPoint(p256), key);
         }
         finally
@@ -177,6 +209,30 @@ internal sealed class HybridMember : Member
         }
     }
 
+    public override void Open(KeyRecord recipient, ReadOnlySpan<byte> memberHeader, Span<byte> key)
+    {
+        ECDiffieHellman p256 = recipient.P256!;
+        ReadOnlySpan<byte> ephemeralPoint = memberHeader[..P256Point.Size];
+        ReadOnlySpan<byte> kemCiphertext = memberHeader[P256Point.Size..];
+        byte[]? ecdhSecret = null;
+        Span<byte> mlKemSecret = stackalloc byte[MLKemSecretSize];
+        try
+        {
+            ecdhSecret = AgreeStatic(p256, ephemeralPoint);
+            recipient.MLKem!.Decapsulate(kemCiphertext, mlKemSecret);
+            Combiner.DeriveHybrid(ecdhSecret, mlKemSecret, ephemeralPoint, PublicPoint(p256), kemCiphertext, key);
+        }
+        finally
+        {
+            if (ecdhSecret is not null)
+            {
+                CryptographicOperations.ZeroMemory(ecdhSecret);
+            }
+
+            CryptographicOperations.ZeroMemory(mlKemSecret);
+        }
+    }
+
     protected override bool MaterialMatches(KeyRecord record) => IsP256(record.P256) && IsMLKem768(record.MLKem);
 }
 
@@ -197,6 +253,20 @@ internal sealed class PqcOnlyMember : Member
         try
         {
             recipient.MLKem!.Encapsulate(memberHeader, mlKemSecret);
+            Combiner.DerivePqcOnly(mlKemSecret, memberHeader, key);
+        }
+        finally
+        {
+            CryptographicOperations.ZeroMemory(mlKemSecret);
+        }
+    }
+
+    public override void Open(KeyRecord recipient, ReadOnlySpan<byte> memberHeader, Span<byte> key)
+    {
+        Span<byte> mlKemSecret = stackalloc byte[MLKemSecretSize];
+        try
+        {
+            recipient.MLKem!.Decapsulate(memberHeader, mlKemSecret);
             Combiner.DerivePqcOnly(mlKemSecret, memberHeader, key);
         }
         finally

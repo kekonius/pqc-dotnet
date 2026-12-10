@@ -83,6 +83,80 @@ public sealed class EnvelopeCipher
     }
 
     /// <summary>
+    /// Reads an envelope into <paramref name="destination"/>, which must be exactly the payload
+    /// length (<see cref="GetPayloadLength"/>). On any failure the destination is left zeroed.
+    /// </summary>
+    /// <param name="envelope">Untrusted bytes. Must not change while the read runs.</param>
+    /// <param name="destination">Exactly the payload length.</param>
+    /// <param name="context">
+    /// The context given to write; pass an empty one for none. Passed to the key store, read-only.
+    /// It has no default here so that a call is never ambiguous with <see cref="ReadToArrayAsync"/>.
+    /// </param>
+    /// <returns>The envelope's algorithm id and key id (threat R2).</returns>
+    /// <exception cref="AlgorithmNotAllowedException">The envelope's id is not on the allow-list.</exception>
+    /// <exception cref="EnvelopeRejectedException">Refused on public data or on the key store's record, before any key agreement.</exception>
+    /// <exception cref="KeyNotAvailableException">The key store has no key for this key id and context.</exception>
+    /// <exception cref="CryptographicException">
+    /// Any failure after key agreement starts (wrong key, wrong context, tampered bytes), always
+    /// with <see cref="ReadFailedMessage"/>.
+    /// </exception>
+    public async Task<EnvelopeInfo> ReadAsync(
+        ReadOnlyMemory<byte> envelope,
+        Memory<byte> destination,
+        ReadOnlyMemory<byte> context,
+        CancellationToken cancellationToken = default)
+    {
+        try
+        {
+            // Decision 9, in this order: parse → allow-list (inside the parse) → key store →
+            // key id (S3) → the record's id against the envelope's (S2) → material (T7) → open.
+            ParsedEnvelope parsed = Parse(envelope.Span);
+            if (destination.Length != parsed.PayloadLength)
+            {
+                throw new ArgumentException(
+                    $"The destination must be exactly the payload length, {parsed.PayloadLength} bytes; it is {destination.Length}.",
+                    nameof(destination));
+            }
+
+            byte[] keyId = envelope.Span[parsed.KeyId].ToArray();
+            using KeyRecord record = await LookUpAsync(
+                () => keyStore.FindAsync(keyId, context, cancellationToken), cancellationToken).ConfigureAwait(false);
+
+            // The envelope is the caller's buffer and the lookup yielded: parse it again so that
+            // what is opened is exactly what was checked.
+            if (Parse(envelope.Span) != parsed || !envelope.Span[parsed.KeyId].SequenceEqual(keyId))
+            {
+                throw Malformed("the envelope changed while it was being read.");
+            }
+
+            CheckRecord(parsed.Member, keyId, record);
+            Open(parsed, record, envelope.Span, destination.Span, context.Span);
+            return new EnvelopeInfo(parsed.Member.Id, keyId);
+        }
+        catch
+        {
+            CryptographicOperations.ZeroMemory(destination.Span);
+            throw;
+        }
+    }
+
+    /// <summary>
+    /// Reads an envelope and returns the plaintext in a new array. The caller owns the array and
+    /// must clear it with <see cref="CryptographicOperations.ZeroMemory"/> when done; prefer the
+    /// overload that writes into a caller-provided buffer.
+    /// </summary>
+    public async Task<EnvelopePlaintext> ReadToArrayAsync(
+        ReadOnlyMemory<byte> envelope,
+        ReadOnlyMemory<byte> context = default,
+        CancellationToken cancellationToken = default)
+    {
+        // The parse, and with it the maximum (D5), comes before the array is allocated.
+        byte[] plaintext = new byte[GetPayloadLength(envelope)];
+        EnvelopeInfo info = await ReadAsync(envelope, plaintext, context, cancellationToken).ConfigureAwait(false);
+        return new EnvelopePlaintext(plaintext, info);
+    }
+
+    /// <summary>
     /// The payload length of an envelope, for sizing the destination of a read. Runs the same
     /// parse as a read (format version, algorithm id on the allow-list, key id, payload length
     /// within the maximum, exact total length, member header), so the two never disagree. No key
@@ -165,6 +239,53 @@ public sealed class EnvelopeCipher
         int prefixLength = EnvelopeLayout.PrefixLength(keyIdLength);
         member.ValidateHeader(bytes.Slice(prefixLength, member.HeaderSize));
         return new ParsedEnvelope(member, keyIdLength, payloadLength, prefixLength + member.HeaderSize);
+    }
+
+    /// <summary>The checks on the key store's answer, on read: S3, then S2, then T7.</summary>
+    private static void CheckRecord(Member member, ReadOnlySpan<byte> keyId, KeyRecord record)
+    {
+        // S3. The key id is public header data, so an ordinary comparison is fine.
+        if (!record.KeyId.Span.SequenceEqual(keyId))
+        {
+            throw new EnvelopeRejectedException(
+                EnvelopeRejection.KeyIdMismatch, "the key store returned a record for a different key id from the envelope's.");
+        }
+
+        // S2: against the envelope's id, never the registry default.
+        if (record.Algorithm != member.Id)
+        {
+            throw new EnvelopeRejectedException(
+                EnvelopeRejection.KeyAlgorithmMismatch,
+                $"the envelope is {AgilityAlgorithmText.Hex(member.Id)}, but the key store's record for its key id " +
+                $"is labelled {AgilityAlgorithmText.Hex(record.Algorithm)}.");
+        }
+
+        member.CheckKeyMaterial(record);
+    }
+
+    private static void Open(ParsedEnvelope parsed, KeyRecord record, ReadOnlySpan<byte> envelope, Span<byte> destination, ReadOnlySpan<byte> context)
+    {
+        // From here on, every failure is the same failure (key-wrapping I1): one type, one
+        // message, no inner exception, and no check that tells a wrong key from a tampered byte.
+        Span<byte> key = stackalloc byte[Combiner.KeySize];
+        try
+        {
+            parsed.Member.Open(record, envelope[parsed.MemberHeader], key);
+            byte[] associatedData = EnvelopeLayout.AssociatedData(envelope[..parsed.HeaderLength], context);
+            using var aes = new AesGcm(key, EnvelopeLayout.TagSize);
+            aes.Decrypt(envelope[parsed.Nonce], envelope[parsed.Ciphertext], envelope[parsed.Tag], destination, associatedData);
+        }
+#pragma warning disable CA1031 // Every failure after key agreement must look the same (key-wrapping I1).
+        catch (Exception)
+#pragma warning restore CA1031
+        {
+            CryptographicOperations.ZeroMemory(destination);
+            throw new CryptographicException(ReadFailedMessage);
+        }
+        finally
+        {
+            CryptographicOperations.ZeroMemory(key);
+        }
     }
 
     private static EnvelopeRejectedException Malformed(string detail) => new(EnvelopeRejection.Malformed, detail);

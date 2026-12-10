@@ -14,6 +14,9 @@ internal sealed class InMemoryKeyStore : IKeyStore, IDisposable
     private readonly Dictionary<AgilityAlgorithm, string> current = [];
     private readonly List<IDisposable> owned = [];
 
+    /// <summary>Every private value this store generated, so tests can look for them in exception text.</summary>
+    public List<(string Name, byte[] Value)> Secrets { get; } = [];
+
     public int GetCurrentCalls { get; private set; }
 
     public int FindCalls { get; private set; }
@@ -42,12 +45,15 @@ internal sealed class InMemoryKeyStore : IKeyStore, IDisposable
         {
             using var key = ECDiffieHellman.Create(ECCurve.NamedCurves.nistP256);
             p256 = key.ExportParameters(includePrivateParameters: true);
+            Secrets.Add(($"P-256 private key of {keyId}", p256.Value.D!));
         }
 
         if (algorithm is AgilityAlgorithm.EcdhP256MLKem768 or AgilityAlgorithm.MLKem768)
         {
             using var key = MLKem.GenerateKey(MLKemAlgorithm.MLKem768);
             seed = key.ExportPrivateSeed();
+            Secrets.Add(($"ML-KEM seed of {keyId}", seed));
+            Secrets.Add(($"ML-KEM decapsulation key of {keyId}", key.ExportDecapsulationKey()));
         }
 
         return AddRecord(keyId, algorithm, makeCurrent, () => new KeyRecord(
