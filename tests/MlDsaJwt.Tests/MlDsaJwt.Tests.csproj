@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Extensions.TimeProvider.Testing" Version="11.0.1" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../src/MlDsaJwt/MlDsaJwt.csproj" />
+    <ProjectReference Include="../PlatformGate/PlatformGate.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <None Include="Vectors/*.json" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+</Project>
