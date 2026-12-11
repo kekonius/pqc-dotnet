@@ -7,6 +7,10 @@
 // When the environment variable PQC_REQUIRED is "1", the same case fails the test instead,
 // so a CI run cannot pass by skipping its PQC tests.
 //
+// The one exception is an OS-scoped test (OnlyOnLinux): a test about one OS's crypto library,
+// such as an OPENSSL_CONF profile that Schannel never reads, skips on every other OS even when
+// PQC_REQUIRED is "1" (docs/decisions/ADR-0006-os-scoped-skips-survive-pqc-required.md).
+//
 // RequireTlsProbe also checks what a TLS probe needs beyond the crypto library: the openssl
 // command-line tool, and on Windows Schannel's machine-wide curve list with the hybrid first.
 
@@ -45,6 +49,27 @@ public static class Pqc
         {
             RequireSchannelHybridFirst(SchannelEccCurves(), pqcRequired);
         }
+    }
+
+    /// <summary>
+    /// Opens a test about Linux's crypto library alone, such as an OPENSSL_CONF profile. Off
+    /// Linux it skips with the reason given, and stays a skip when PQC_REQUIRED is "1": there is
+    /// nothing on another OS for it to prove. Call it before the capability gates.
+    /// </summary>
+    public static void OnlyOnLinux(string why) =>
+        OnlyOn("Linux", OperatingSystem.IsLinux(), why, Environment.GetEnvironmentVariable(RequiredVariable));
+
+    internal static void OnlyOn(string os, bool isThisOs, string why, string? pqcRequired)
+    {
+        if (isThisOs)
+        {
+            return;
+        }
+
+        string reason = $"This test is about {os} only: {why}.";
+        Assert.Skip(pqcRequired == "1"
+            ? $"{reason} {RequiredVariable}=1 leaves an OS-scoped skip a skip (ADR-0006)."
+            : reason);
     }
 
     private static void Require(string capability, bool isSupported) =>

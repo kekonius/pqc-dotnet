@@ -113,4 +113,32 @@ public class PlatformGateTests
 
         act.Should().Throw<FailException>().WithMessage("*Get-TlsEccCurve*none*");
     }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("1")]
+    public void An_OS_scoped_test_skips_off_its_OS_even_when_PQC_is_required(string? pqcRequired)
+    {
+        var act = () => Pqc.OnlyOn("Linux", isThisOs: false, "OPENSSL_CONF configures OpenSSL only", pqcRequired);
+
+        act.Should().Throw<SkipException>().WithMessage("*Linux*OPENSSL_CONF configures OpenSSL only*");
+    }
+
+    [Fact]
+    public void An_OS_scoped_skip_under_PQC_required_names_the_exception_it_relies_on()
+    {
+        var act = () => Pqc.OnlyOn("Linux", isThisOs: false, "OPENSSL_CONF configures OpenSSL only", pqcRequired: "1");
+
+        act.Should().Throw<SkipException>().WithMessage("*PQC_REQUIRED=1*ADR-0006*");
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("1")]
+    public void An_OS_scoped_test_runs_on_its_OS(string? pqcRequired)
+    {
+        var act = () => Pqc.OnlyOn("Linux", isThisOs: true, "OPENSSL_CONF configures OpenSSL only", pqcRequired);
+
+        act.Should().NotThrow();
+    }
 }

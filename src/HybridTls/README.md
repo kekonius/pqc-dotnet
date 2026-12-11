@@ -93,7 +93,7 @@ Each test starts the recipe as its own process (`dotnet HybridTls.dll`) with a t
 - on Linux, the PQC-pinned profile refuses an X25519-only client, and negotiates X25519MLKEM768;
 - each profile lists its groups in full, without `DEFAULT`.
 
-On Linux the refusal is the control: OpenSSL's defaults accept X25519, so that test fails as soon as the server stops reading the pinned profile. The pinned-profile tests skip on Windows, with a reason in the test output: Schannel never reads an OpenSSL file, and there is no pinned Windows variant to test. On Windows the control is the platform gate, which reads `Get-TlsEccCurve` before any probe, and the classical probe, which shows the endpoint itself works.
+On Linux the refusal is the control: OpenSSL's defaults accept X25519, so that test fails as soon as the server stops reading the pinned profile. The pinned-profile tests skip on Windows, with a reason in the test output, and stay skipped under `PQC_REQUIRED=1`: Schannel never reads an OpenSSL file, and there is no pinned Windows variant to test ([ADR-0006](../../docs/decisions/ADR-0006-os-scoped-skips-survive-pqc-required.md)). On Windows the control is the platform gate, which reads `Get-TlsEccCurve` before any probe, and the classical probe, which shows the endpoint itself works.
 
 Benchmark figures, with the machine that produced them, are in [`benchmarks/HybridTls.Benchmarks/RESULTS.md`](../../benchmarks/HybridTls.Benchmarks/RESULTS.md). On a laptop, in the Alpine image over loopback, a full handshake took about 2.6 ms with X25519MLKEM768 against 2.1 ms with X25519 alone. The client sent 1501 bytes against 325, and received 1747 against 670.
 

@@ -17,13 +17,13 @@ Linux, and macOS through Docker, in the Alpine SDK image (OpenSSL 3.5: [research
 docker run --rm -e PQC_REQUIRED=1 -v "$PWD":/repo -w /repo mcr.microsoft.com/dotnet/sdk:10.0-alpine sh -c 'apk add --no-cache openssl && dotnet test'
 ```
 
-Windows (Windows 11 24H2 or later, or Windows Server 2025, patched to November 2025 or later: [research](docs/research/windows-pqc-requirements.md)):
+Windows (Windows 11 24H2 or later, or Windows Server 2025, patched to November 2025 or later: [research](docs/research/windows-pqc-requirements.md)). Once, as administrator, put `x25519_mlkem768` first in `Get-TlsEccCurve`, and put an `openssl` 3.5 or newer on PATH: the hybrid TLS tests need both ([On Windows](src/HybridTls/README.md#on-windows-schannel)).
 
 ```powershell
 $env:PQC_REQUIRED = '1'; dotnet test
 ```
 
-`PQC_REQUIRED=1` matters. On a host without PQC support the PQC tests skip and the run stays green, which proves nothing; with the variable set, every skip is a failure. The default .NET image tags (`sdk:10.0`) are such a host, because they carry OpenSSL 3.0 ([research](docs/research/ubuntu-openssl-default-images.md)), and so is macOS, which has no PQC in .NET 10 ([research](docs/research/macos-pqc-dotnet10.md)).
+`PQC_REQUIRED=1` matters. On a host without PQC support the PQC tests skip and the run stays green, which proves nothing; with the variable set, every skip is a failure, except a test about one OS's crypto library on another OS, which skips with its reason ([ADR-0006](docs/decisions/ADR-0006-os-scoped-skips-survive-pqc-required.md)). The default .NET image tags (`sdk:10.0`) are such a host, because they carry OpenSSL 3.0 ([research](docs/research/ubuntu-openssl-default-images.md)), and so is macOS, which has no PQC in .NET 10 ([research](docs/research/macos-pqc-dotnet10.md)).
 
 To run one test project, add `--project tests/<Name>.Tests` to `dotnet test`. CI runs the same steps on both platforms, starting with `pqc-doctor --require MLKem,MLDsa`.
 
@@ -32,7 +32,7 @@ To run one test project, add `--project tests/<Name>.Tests` to `dotnet test`. CI
 A recipe is one piece of guidance a reader can copy into production code whole:
 
 - `src/<Recipe>/`: one project. Its `public` types are the interface; everything else is `internal`.
-- `tests/<Recipe>.Tests/`: its tests. A PQC test opens with the platform gate (`Pqc.RequireMLKem()` or `Pqc.RequireMLDsa()` from `tests/PlatformGate`), never with an early return. Every control has a tamper test: flip one byte, and the operation must refuse.
+- `tests/<Recipe>.Tests/`: its tests. A PQC test opens with the platform gate (`Pqc.RequireMLKem()` or `Pqc.RequireMLDsa()` from `tests/PlatformGate`, preceded by `Pqc.OnlyOnLinux(why)` for a test about one OS's crypto library), never with an early return or a skip of its own. Every control has a tamper test: flip one byte, and the operation must refuse.
 - `benchmarks/<Recipe>.Benchmarks/`: a BenchmarkDotNet project, with figures recorded in `RESULTS.md` beside the machine, OS, crypto library version and .NET version that produced them.
 - `src/<Recipe>/README.md` with five sections: what it protects against, what it needs, how to run it, what is experimental, and what it leaves out.
 

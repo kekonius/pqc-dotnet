@@ -8,15 +8,15 @@ namespace HybridTls.Tests;
 public class PinnedProfileTests
 {
     private const string OpenSslOnly =
-        "OPENSSL_CONF profiles configure OpenSSL; Kestrel on this OS does not use OpenSSL for TLS. " +
-        "ProbeTests prove the hybrid handshake here";
+        "OPENSSL_CONF profiles configure OpenSSL, and Kestrel off Linux does not use OpenSSL for TLS; " +
+        "ProbeTests prove the hybrid handshake there";
 
     // The control: OpenSSL's own defaults accept X25519, so only a server that read the pinned
     // profile refuses it. This is also the check that proves a deployment reads its OPENSSL_CONF.
     [Fact]
     public async Task The_PQC_pinned_profile_refuses_a_client_that_offers_only_X25519()
     {
-        Assert.SkipUnless(OperatingSystem.IsLinux(), OpenSslOnly);
+        Pqc.OnlyOnLinux(OpenSslOnly);
         Pqc.RequireTlsProbe();
         await using var server = await KestrelProcess.StartAsync(Profile.PqcPinned);
 
@@ -29,7 +29,7 @@ public class PinnedProfileTests
     [Fact]
     public async Task The_PQC_pinned_profile_negotiates_X25519MLKEM768()
     {
-        Assert.SkipUnless(OperatingSystem.IsLinux(), OpenSslOnly);
+        Pqc.OnlyOnLinux(OpenSslOnly);
         Pqc.RequireTlsProbe();
         await using var server = await KestrelProcess.StartAsync(Profile.PqcPinned);
 

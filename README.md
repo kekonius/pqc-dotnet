@@ -28,13 +28,13 @@ On Linux or macOS, in the Alpine SDK image, from the repository root:
 docker run --rm -e PQC_REQUIRED=1 -v "$PWD":/repo -w /repo mcr.microsoft.com/dotnet/sdk:10.0-alpine sh -c 'apk add --no-cache openssl && dotnet test'
 ```
 
-On Windows:
+On Windows, after doing once, as administrator, what the hybrid TLS tests need: `x25519_mlkem768` first in `Get-TlsEccCurve`, and an `openssl` 3.5 or newer on PATH ([On Windows](src/HybridTls/README.md#on-windows-schannel)):
 
 ```powershell
 $env:PQC_REQUIRED = '1'; dotnet test
 ```
 
-On a host without PQC support, the PQC tests skip and the run stays green, which proves nothing. `PQC_REQUIRED=1` turns every skip into a failure, so a green run with it set means the tests actually ran the algorithms.
+On a host without PQC support, the PQC tests skip and the run stays green, which proves nothing. `PQC_REQUIRED=1` turns every skip into a failure, so a green run with it set means the tests actually ran the algorithms. The one exception is a test about one OS's crypto library, such as the hybrid TLS recipe's OpenSSL-only pinned profile: on another OS it skips with its reason either way ([ADR-0006](docs/decisions/ADR-0006-os-scoped-skips-survive-pqc-required.md)).
 
 On a Linux host the container writes `bin/` and `obj/` into your checkout as root. Delete them with `sudo` if a later build on the host complains.
 

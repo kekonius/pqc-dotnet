@@ -7,3 +7,4 @@
 | [ADR-0003](ADR-0003-agility-envelope-carries-payload-length.md) | The crypto-agility envelope header carries the payload length | Accepted |
 | [ADR-0004](ADR-0004-jwt-recipe-is-pqc-only.md) | The JWT recipe signs with ML-DSA alone, a named PQC-only option | Accepted |
 | [ADR-0005](ADR-0005-windows-ci-writes-the-ecc-curve-order-policy.md) | Windows CI enables the hybrid group through the ECC Curve Order policy as well as the cmdlet | Accepted |
+| [ADR-0006](ADR-0006-os-scoped-skips-survive-pqc-required.md) | An OS-scoped test skips off its OS even under PQC_REQUIRED=1 | Accepted |
