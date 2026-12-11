@@ -57,17 +57,17 @@ jobs:
             if (Test-Path $key) { Get-ItemProperty $key | Out-String } else { "  absent" }
           } *>&1 | Tee-Object -FilePath "$env:SPIKE_DIR\runner.txt"
 
-      - name: Enable x25519_mlkem768 at position 0
+      - name: Record the curve configuration
         run: |
           & {
-            "Get-TlsEccCurve (before):"
+            "Get-TlsEccCurve:"
             Get-TlsEccCurve | Out-String
-            "Enable-TlsEccCurve -Name x25519_mlkem768 -Position 0"
-            Enable-TlsEccCurve -Name x25519_mlkem768 -Position 0
-            ""
-            "Get-TlsEccCurve (after):"
-            Get-TlsEccCurve | Out-String
-          } *>&1 | Tee-Object -FilePath "$env:SPIKE_DIR\curves.txt"
+            foreach ($key in 'HKLM:\SOFTWARE\Policies\Microsoft\Cryptography\Configuration\SSL\00010002',
+                             'HKLM:\SYSTEM\CurrentControlSet\Control\Cryptography\Configuration\Local\SSL\00010002') {
+              "${key}:"
+              if (Test-Path $key) { Get-ItemProperty $key | Select-Object * -ExcludeProperty PS* | Format-List | Out-String } else { "  absent" }
+            }
+          } *>&1 | Tee-Object -FilePath "$env:SPIKE_DIR\curves-before.txt"
 
       - name: Install an OpenSSL 3.5+ client
         run: |
@@ -84,43 +84,87 @@ jobs:
           }
           "OPENSSL_EXE=$exe" >> $env:GITHUB_ENV
 
-      - name: Start a throwaway Kestrel endpoint
+      # Kestrel runs inside the probe script, not in a step of its own: the runner ends a
+      # step's child processes when the step ends.
+      - name: Build a throwaway Kestrel endpoint and the probe script
         run: |
           $app = Join-Path $env:RUNNER_TEMP 'kestrel-probe'
           dotnet new web -o $app --force | Out-Null
           dotnet dev-certs https | Out-Null
           dotnet build $app -c Release | Out-Null
           if ($LASTEXITCODE -ne 0) { throw 'build failed' }
+          "PROBE_APP=$app" >> $env:GITHUB_ENV
+          @'
+          param([string] $Label)
           $env:ASPNETCORE_ENVIRONMENT = 'Development'
-          Start-Process dotnet -ArgumentList 'run', '--no-build', '-c', 'Release', '--project', $app, '--urls', 'https://localhost:5001' `
-            -RedirectStandardOutput "$env:SPIKE_DIR\kestrel.out.txt" -RedirectStandardError "$env:SPIKE_DIR\kestrel.err.txt"
-          for ($i = 0; $i -lt 60; $i++) {
-            try {
-              Invoke-WebRequest https://localhost:5001/ -SkipCertificateCheck -TimeoutSec 2 | Out-Null
-              "Kestrel answered after $i s"
-              exit 0
-            } catch { Start-Sleep -Seconds 1 }
+          $server = Start-Process dotnet -PassThru -ArgumentList 'run', '--no-build', '-c', 'Release', '--no-launch-profile',
+            '--project', $env:PROBE_APP, '--urls', 'https://127.0.0.1:5001' `
+            -RedirectStandardOutput "$env:SPIKE_DIR\kestrel-$Label.out.txt" -RedirectStandardError "$env:SPIKE_DIR\kestrel-$Label.err.txt"
+          try {
+            $up = $false
+            for ($i = 0; $i -lt 60 -and -not $up; $i++) {
+              try { Invoke-WebRequest https://127.0.0.1:5001/ -SkipCertificateCheck -TimeoutSec 2 | Out-Null; $up = $true }
+              catch { Start-Sleep -Seconds 1 }
+            }
+            if (-not $up) { throw 'Kestrel did not answer within 60 s' }
+            $results = @{}
+            foreach ($group in 'P-256', 'X25519MLKEM768') {
+              $out = '' | & $env:OPENSSL_EXE s_client -connect 127.0.0.1:5001 -tls1_3 -groups $group 2>&1 | Out-String
+              $code = $LASTEXITCODE
+              "$out`nexit code: $code" | Out-File "$env:SPIKE_DIR\s_client-$Label-$group.txt"
+              Write-Host "===== ${Label}: -groups $group (exit $code) ====="
+              Write-Host $out
+              $results[$group] = ($code -eq 0 -and $out -match 'TLSv1\.3')
+            }
+            if (-not $results['P-256']) { throw 'the P-256 control failed: the endpoint is broken, not the group' }
+            "HYBRID_$($Label.ToUpper())=$($results['X25519MLKEM768'])" >> $env:GITHUB_ENV
+            "$Label hybrid handshake: $($results['X25519MLKEM768'])" | Tee-Object -FilePath "$env:SPIKE_DIR\outcome.txt" -Append
+          } finally {
+            Stop-Process -Id $server.Id -Force -ErrorAction SilentlyContinue
+            Get-Process -Name kestrel-probe -ErrorAction SilentlyContinue | Stop-Process -Force
           }
-          Get-Content "$env:SPIKE_DIR\kestrel.out.txt", "$env:SPIKE_DIR\kestrel.err.txt"
-          throw 'Kestrel did not answer within 60 s'
+          '@ | Out-File (Join-Path $env:RUNNER_TEMP 'probe.ps1')
 
-      - name: Probe with s_client
+      - name: "Attempt 1: Enable-TlsEccCurve"
         run: |
-          function Probe([string] $group) {
-            $out = '' | & $env:OPENSSL_EXE s_client -connect localhost:5001 -servername localhost -tls1_3 -groups $group 2>&1 | Out-String
-            $code = $LASTEXITCODE
-            $out | Out-File "$env:SPIKE_DIR\s_client-$group.txt"
-            "exit code: $code" | Out-File "$env:SPIKE_DIR\s_client-$group.txt" -Append
-            Write-Host "===== -groups $group (exit $code) ====="
-            Write-Host $out
-            return ($code -eq 0 -and $out -match 'TLSv1\.3')
-          }
-          $classical = Probe 'X25519'
-          $hybrid = Probe 'X25519MLKEM768'
-          if (-not $classical) { throw 'the classical control failed: the endpoint is broken, not the group' }
-          $outcome = if ($hybrid) { '(a) automated proof works: Schannel negotiated X25519MLKEM768' } `
-                     else { '(b) fallback: the curve list changed but the hybrid handshake failed' }
-          "outcome: $outcome" | Tee-Object -FilePath "$env:SPIKE_DIR\outcome.txt"
+          & {
+            "Enable-TlsEccCurve -Name x25519_mlkem768 -Position 0"
+            try { Enable-TlsEccCurve -Name x25519_mlkem768 -Position 0 -ErrorAction Stop; "  returned" }
+            catch { "  threw: $_" }
+            ""
+            "Get-TlsEccCurve (after):"
+            Get-TlsEccCurve | Out-String
+            $key = 'HKLM:\SYSTEM\CurrentControlSet\Control\Cryptography\Configuration\Local\SSL\00010002'
+            "${key}:"
+            if (Test-Path $key) { Get-ItemProperty $key | Select-Object * -ExcludeProperty PS* | Format-List | Out-String } else { "  absent" }
+          } *>&1 | Tee-Object -FilePath "$env:SPIKE_DIR\curves-cmdlet.txt"
+          & (Join-Path $env:RUNNER_TEMP 'probe.ps1') -Label cmdlet
+
+      # The Group Policy "ECC Curve Order" setting is this registry value; a policy list, when
+      # present, takes precedence over the local list the cmdlet edits.
+      - name: "Attempt 2: the ECC Curve Order policy"
+        if: env.HYBRID_CMDLET != 'True'
+        run: |
+          & {
+            $key = 'HKLM:\SOFTWARE\Policies\Microsoft\Cryptography\Configuration\SSL\00010002'
+            $current = if (Test-Path $key) { (Get-ItemProperty $key -ErrorAction SilentlyContinue).EccCurves } else { $null }
+            if (-not $current) { $current = @('NistP384', 'NistP256') }
+            $order = @('x25519_mlkem768') + @($current | Where-Object { $_ -ne 'x25519_mlkem768' })
+            New-Item -Path $key -Force | Out-Null
+            New-ItemProperty -Path $key -Name EccCurves -PropertyType MultiString -Value $order -Force | Out-Null
+            "Set ${key}\EccCurves = $($order -join ', ')"
+            ""
+            "Get-TlsEccCurve (after):"
+            Get-TlsEccCurve | Out-String
+          } *>&1 | Tee-Object -FilePath "$env:SPIKE_DIR\curves-policy.txt"
+          & (Join-Path $env:RUNNER_TEMP 'probe.ps1') -Label policy
+
+      - name: Outcome
+        run: |
+          $outcome = if ($env:HYBRID_CMDLET -eq 'True') { '(a) automated proof works with Enable-TlsEccCurve' }
+                     elseif ($env:HYBRID_POLICY -eq 'True') { '(a) automated proof works through the ECC Curve Order policy' }
+                     else { '(b) fallback: no attempt negotiated X25519MLKEM768' }
+          "outcome: $outcome" | Tee-Object -FilePath "$env:SPIKE_DIR\outcome.txt" -Append
           "### Schannel spike (#9)`n`nImage $env:ImageOS $env:ImageVersion`n`nOutcome **$outcome**" >> $env:GITHUB_STEP_SUMMARY
 
       - name: Publish the spike record
