@@ -6,6 +6,8 @@ namespace MlDsaJwt.Tests;
 /// <summary>
 /// MlDsaSecurityKey first ships in Microsoft.IdentityModel 8.19.0. A transitive reference (from
 /// JwtBearer, say) can resolve an older one, so the version that actually loads is checked.
+/// IdentityModel stamps each assembly with its package version (8.25.0 gives 8.25.0.0), so the
+/// assembly version stands in for the package version.
 /// </summary>
 public class PackageVersionTests
 {

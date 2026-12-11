@@ -24,12 +24,12 @@ public class KeyLifetimeTests
             using (MLDsa first = MLDsa.GenerateKey(MLDsaAlgorithm.MLDsa65))
             {
                 first.ExportMLDsaPrivateSeed(seed);
-                string token = tokens.Issue(first, "2026-12-a");
+                string token = tokens.Issue(first, Tokens.KeyId);
                 (await tokens.ValidateAsync(token, first)).IsValid.Should().BeTrue();
             }
 
             using MLDsa again = MLDsa.ImportMLDsaPrivateSeed(MLDsaAlgorithm.MLDsa65, seed);
-            string second = tokens.Issue(again, "2026-12-a");
+            string second = tokens.Issue(again, Tokens.KeyId);
             var result = await tokens.ValidateAsync(second, again);
 
             result.IsValid.Should().BeTrue(result.Exception?.ToString());
@@ -47,10 +47,10 @@ public class KeyLifetimeTests
     {
         Pqc.RequireMLDsa();
         using MLDsa key = MLDsa.GenerateKey(MLDsaAlgorithm.MLDsa65);
-        string token = tokens.Issue(key, "2026-12-a");
+        string token = tokens.Issue(key, Tokens.KeyId);
         (await tokens.ValidateAsync(token, key)).IsValid.Should().BeTrue();
 
-        using var probe = new MlDsaSecurityKey(key) { KeyId = "2026-12-a" };
+        using var probe = new MlDsaSecurityKey(key) { KeyId = Tokens.KeyId };
         bool cached = CryptoProviderFactory.Default.CryptoProviderCache.TryGetSignatureProvider(
             probe, SecurityAlgorithms.MlDsa65, typeof(AsymmetricSignatureProvider).ToString(), signing, out _);
 
@@ -63,7 +63,7 @@ public class KeyLifetimeTests
         Pqc.RequireMLDsa();
         using MLDsa key = MLDsa.GenerateKey(MLDsaAlgorithm.MLDsa65);
 
-        tokens.Issue(key, "2026-12-a");
+        tokens.Issue(key, Tokens.KeyId);
 
         var act = () => key.SignData([1, 2, 3]);
         act.Should().NotThrow("the recipe borrows the MLDsa and never disposes it");

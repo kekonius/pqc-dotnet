@@ -30,46 +30,22 @@ public class TokenBenchmarks : IDisposable
     {
         mlDsa = MLDsa.GenerateKey(MLDsaAlgorithm.MLDsa65);
         ecdsa = ECDsa.Create(ECCurve.NamedCurves.nistP256);
-        es256Key = new ECDsaSecurityKey(ecdsa) { KeyId = "2026-12-a", CryptoProviderFactory = NonCaching };
+        es256Key = new ECDsaSecurityKey(ecdsa) { KeyId = Claims.KeyId, CryptoProviderFactory = NonCaching };
         mlDsaToken = IssueMLDsa65();
         es256Token = IssueES256();
-        cachedKey = new MlDsaSecurityKey(mlDsa) { KeyId = "2026-12-a" };
+        cachedKey = new MlDsaSecurityKey(mlDsa) { KeyId = Claims.KeyId };
     }
 
     [Benchmark(Baseline = true)]
-    public string IssueES256()
-    {
-        DateTime now = DateTime.UtcNow;
-        return handler.CreateToken(new SecurityTokenDescriptor
-        {
-            Issuer = Claims.Options.Issuer,
-            Audience = Claims.Options.Audience,
-            IssuedAt = now,
-            NotBefore = now,
-            Expires = now.AddMinutes(5),
-            Claims = Claims.Typical.ToDictionary(),
-            SigningCredentials = new SigningCredentials(es256Key, SecurityAlgorithms.EcdsaSha256),
-        });
-    }
+    public string IssueES256() =>
+        handler.CreateToken(Claims.Descriptor(new SigningCredentials(es256Key, SecurityAlgorithms.EcdsaSha256), Claims.Typical));
 
     [Benchmark]
-    public string IssueMLDsa65() => tokens.Issue(mlDsa!, "2026-12-a", Claims.Typical);
+    public string IssueMLDsa65() => tokens.Issue(mlDsa!, Claims.KeyId, Claims.Typical);
 
     [Benchmark]
-    public string IssueMLDsa65WithProviderCache()
-    {
-        DateTime now = DateTime.UtcNow;
-        return handler.CreateToken(new SecurityTokenDescriptor
-        {
-            Issuer = Claims.Options.Issuer,
-            Audience = Claims.Options.Audience,
-            IssuedAt = now,
-            NotBefore = now,
-            Expires = now.AddMinutes(5),
-            Claims = Claims.Typical.ToDictionary(),
-            SigningCredentials = new SigningCredentials(cachedKey, SecurityAlgorithms.MlDsa65),
-        });
-    }
+    public string IssueMLDsa65WithProviderCache() =>
+        handler.CreateToken(Claims.Descriptor(new SigningCredentials(cachedKey, SecurityAlgorithms.MlDsa65), Claims.Typical));
 
     [Benchmark]
     public async Task<bool> ValidateMLDsa65WithProviderCache() =>

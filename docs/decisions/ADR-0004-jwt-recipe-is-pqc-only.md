@@ -39,6 +39,15 @@ A service moves one validator at a time, never by trusting the token's header:
 
 The recipe itself validates against one configured parameter set and one key. Running two validators side by side, or a JWKS endpoint, is the caller's (the recipe's README says so).
 
+### Over Microsoft.IdentityModel, with its types at the interface
+
+The recipe does no JOSE encoding of its own. It issues and validates through `JsonWebTokenHandler` and `MlDsaSecurityKey` (Microsoft.IdentityModel 8.19.0 or later), and `ValidateAsync` returns IdentityModel's `TokenValidationResult`. That makes it the first recipe with a runtime package beyond the BCL, and an exception to the pack's rule that a recipe's interface speaks bytes, BCL key types and small records.
+
+- **Why not hand-written JOSE.** Token validation is more than a signature check: `alg` handling, `none`, `kid`, issuer, audience, lifetime and skew. A hand-written validator is where JWT vulnerabilities live. IdentityModel is the library ASP.NET Core's `JwtBearer` already validates with, so a reader's existing validation pipeline is the one this recipe configures. It is a JOSE library, not a primitive: the signature is computed by the BCL's `MLDsa`, so "BCL only" holds (spec #1).
+- **Why its result type.** A caller that already handles `TokenValidationResult` (claims, `SecurityToken`, the exception) keeps doing so. A recipe-owned record would copy part of it and drop the rest.
+- **What comes with it** (all in the README and `docs/research/ml-dsa-jwt-snippet.md`): a version floor of 8.19.0, checked at run time; a direct pin of `Microsoft.Bcl.Cryptography` 10.0.16 while IdentityModel 8.25.0 brings in a vulnerable 10.0.2; no injectable validation clock (`TokenValidationParameters.TimeProvider` is `internal`); and a process-wide provider cache that would hold a clone of the private key, which the recipe turns off at about 1.6 ms per issued token (`benchmarks/MlDsaJwt.Benchmarks/RESULTS.md`).
+- **The guard.** `Architecture.Tests` fails if the recipe takes any package beyond these two.
+
 ## Consequences
 
 - The recipe uses stable API only: `MLDsa` from the BCL and `MlDsaSecurityKey` from IdentityModel 8.19.0+. No `SYSLIB5006` opt-in.

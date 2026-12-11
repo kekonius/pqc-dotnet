@@ -17,14 +17,14 @@ if (!MLDsa.IsSupported)
 using (MLDsa mlDsa = MLDsa.GenerateKey(MLDsaAlgorithm.MLDsa65))
 using (ECDsa ecdsa = ECDsa.Create(ECCurve.NamedCurves.nistP256))
 {
-    var es256Key = new ECDsaSecurityKey(ecdsa) { KeyId = "2026-12-a" };
+    var es256Key = new ECDsaSecurityKey(ecdsa) { KeyId = Claims.KeyId };
     var tokens = new MlDsaTokens(Claims.Options);
     Console.WriteLine("| Algorithm | Claims | Token (bytes) | Signature segment (chars) | `Authorization: Bearer` line (bytes) |");
     Console.WriteLine("| --------- | ------ | ------------: | ------------------------: | -----------------------------------: |");
     foreach ((string name, IReadOnlyDictionary<string, object> claims) in new[] { ("none", Claims.None), ("typical", Claims.Typical) })
     {
         Row("ES256", name, Es256(es256Key, claims));
-        Row("ML-DSA-65", name, tokens.Issue(mlDsa, "2026-12-a", claims));
+        Row("ML-DSA-65", name, tokens.Issue(mlDsa, Claims.KeyId, claims));
     }
 }
 
@@ -34,17 +34,5 @@ return 0;
 static void Row(string algorithm, string claims, string token) =>
     Console.WriteLine($"| {algorithm} | {claims} | {token.Length} | {token.Split('.')[2].Length} | {$"Authorization: Bearer {token}".Length} |");
 
-static string Es256(ECDsaSecurityKey key, IReadOnlyDictionary<string, object> claims)
-{
-    DateTime now = DateTime.UtcNow;
-    return new JsonWebTokenHandler().CreateToken(new SecurityTokenDescriptor
-    {
-        Issuer = Claims.Options.Issuer,
-        Audience = Claims.Options.Audience,
-        IssuedAt = now,
-        NotBefore = now,
-        Expires = now.AddMinutes(5),
-        Claims = claims.ToDictionary(),
-        SigningCredentials = new SigningCredentials(key, SecurityAlgorithms.EcdsaSha256),
-    });
-}
+static string Es256(ECDsaSecurityKey key, IReadOnlyDictionary<string, object> claims) =>
+    new JsonWebTokenHandler().CreateToken(Claims.Descriptor(new SigningCredentials(key, SecurityAlgorithms.EcdsaSha256), claims));

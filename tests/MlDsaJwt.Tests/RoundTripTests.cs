@@ -7,7 +7,7 @@ namespace MlDsaJwt.Tests;
 
 public class RoundTripTests
 {
-    private readonly MlDsaTokens jwt = new(new MlDsaTokenOptions("https://issuer.example", "api"));
+    private readonly MlDsaTokens tokens = new(Tokens.Options);
 
     [Fact]
     public async Task An_issued_token_validates_with_the_same_key()
@@ -15,8 +15,8 @@ public class RoundTripTests
         Pqc.RequireMLDsa();
         using MLDsa key = MLDsa.GenerateKey(MLDsaAlgorithm.MLDsa65);
 
-        string token = jwt.Issue(key, "2026-12-a", new Dictionary<string, object> { ["sub"] = "user-7" });
-        TokenValidationResult result = await jwt.ValidateAsync(token, key);
+        string token = tokens.Issue(key, Tokens.KeyId, new Dictionary<string, object> { ["sub"] = "user-7" });
+        TokenValidationResult result = await tokens.ValidateAsync(token, key);
 
         result.IsValid.Should().BeTrue(result.Exception?.Message);
         result.Claims["sub"].Should().Be("user-7");
@@ -31,9 +31,9 @@ public class RoundTripTests
         using MLDsa signer = MLDsa.GenerateKey(MLDsaAlgorithm.MLDsa65);
         using MLDsa verifier = MLDsa.ImportMLDsaPublicKey(MLDsaAlgorithm.MLDsa65, signer.ExportMLDsaPublicKey());
 
-        string token = jwt.Issue(signer, "2026-12-a");
+        string token = tokens.Issue(signer, Tokens.KeyId);
 
-        (await jwt.ValidateAsync(token, verifier)).IsValid.Should().BeTrue();
+        (await tokens.ValidateAsync(token, verifier)).IsValid.Should().BeTrue();
     }
 
     [Fact]
@@ -42,11 +42,11 @@ public class RoundTripTests
         Pqc.RequireMLDsa();
         using MLDsa key = MLDsa.GenerateKey(MLDsaAlgorithm.MLDsa65);
 
-        string token = jwt.Issue(key, "2026-12-a");
+        string token = tokens.Issue(key, Tokens.KeyId);
 
         using JsonDocument header = JsonDocument.Parse(Base64UrlEncoder.Decode(token.Split('.')[0]));
         header.RootElement.GetProperty("alg").GetString().Should().Be("ML-DSA-65");
-        header.RootElement.GetProperty("kid").GetString().Should().Be("2026-12-a");
+        header.RootElement.GetProperty("kid").GetString().Should().Be(Tokens.KeyId);
     }
 
     [Fact]
@@ -56,7 +56,7 @@ public class RoundTripTests
         Pqc.RequireMLDsa();
         using MLDsa key = MLDsa.GenerateKey(MLDsaAlgorithm.MLDsa65);
 
-        string token = jwt.Issue(key, "2026-12-a");
+        string token = tokens.Issue(key, Tokens.KeyId);
 
         token.Split('.')[2].Should().HaveLength(4412);
     }

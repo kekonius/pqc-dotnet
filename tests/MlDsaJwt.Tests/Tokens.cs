@@ -8,26 +8,28 @@ internal static class Tokens
 {
     public static readonly MlDsaTokenOptions Options = new("https://issuer.example", "api");
 
+    public const string KeyId = "2026-12-a";
+
     /// <summary>The same token with its header replaced, the payload and signature kept.</summary>
-    public static string WithHeader(string token, string headerJson)
-    {
-        string[] parts = token.Split('.');
-        return $"{Base64UrlEncoder.Encode(Encoding.UTF8.GetBytes(headerJson))}.{parts[1]}.{parts[2]}";
-    }
+    public static string WithHeader(string token, string headerJson) =>
+        Replace(token, 0, Base64UrlEncoder.Encode(Encoding.UTF8.GetBytes(headerJson)));
 
     /// <summary>The same token with one byte of its signature flipped.</summary>
     public static string WithSignatureByteFlipped(string token)
     {
-        string[] parts = token.Split('.');
-        byte[] signature = Base64UrlEncoder.DecodeBytes(parts[2]);
+        byte[] signature = Base64UrlEncoder.DecodeBytes(token.Split('.')[2]);
         signature[100] ^= 1;
-        return $"{parts[0]}.{parts[1]}.{Base64UrlEncoder.Encode(signature)}";
+        return Replace(token, 2, Base64UrlEncoder.Encode(signature));
     }
 
     /// <summary>The same token with its payload replaced, the header and signature kept.</summary>
-    public static string WithPayload(string token, string payloadJson)
+    public static string WithPayload(string token, string payloadJson) =>
+        Replace(token, 1, Base64UrlEncoder.Encode(Encoding.UTF8.GetBytes(payloadJson)));
+
+    private static string Replace(string token, int index, string segment)
     {
         string[] parts = token.Split('.');
-        return $"{parts[0]}.{Base64UrlEncoder.Encode(Encoding.UTF8.GetBytes(payloadJson))}.{parts[2]}";
+        parts[index] = segment;
+        return string.Join('.', parts);
     }
 }
