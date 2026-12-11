@@ -9,7 +9,7 @@ namespace HybridTls.Tests;
 /// <summary>
 /// The recipe's Kestrel host, run as its own process the way a deployment runs it: on Linux
 /// OPENSSL_CONF names a profile, and the certificate and URL come from configuration. The certificate is a
-/// throwaway P-256 one, generated per server and deleted with it.
+/// throwaway one, generated per server and deleted with it.
 /// </summary>
 internal sealed partial class KestrelProcess : IAsyncDisposable
 {
@@ -102,10 +102,18 @@ internal sealed partial class KestrelProcess : IAsyncDisposable
             $"Kestrel did not report a listening port within {StartTimeout.TotalSeconds} s.\n{string.Join('\n', seen)}\n{stderr}");
     }
 
+    // P-256 on Linux. RSA-2048 on Windows: with an ECDSA certificate, Schannel refused a client
+    // that offered X25519MLKEM768 alone (alert 70) on the hosted runner, while an RSA one
+    // negotiated it (docs/research/windows-schannel-hybrid-tls.md).
     private static (string CertPath, string KeyPath) WriteThrowawayCertificate(string directory)
     {
-        using ECDsa key = ECDsa.Create(ECCurve.NamedCurves.nistP256);
-        var request = new CertificateRequest("CN=localhost", key, HashAlgorithmName.SHA256);
+        using AsymmetricAlgorithm key = OperatingSystem.IsWindows() ? RSA.Create(2048) : ECDsa.Create(ECCurve.NamedCurves.nistP256);
+        CertificateRequest request = key switch
+        {
+            RSA rsa => new CertificateRequest("CN=localhost", rsa, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1),
+            ECDsa ecdsa => new CertificateRequest("CN=localhost", ecdsa, HashAlgorithmName.SHA256),
+            _ => throw new InvalidOperationException(),
+        };
         using X509Certificate2 certificate = request.CreateSelfSigned(DateTimeOffset.UtcNow.AddMinutes(-5), DateTimeOffset.UtcNow.AddDays(1));
 
         string certPath = Path.Combine(directory, "cert.pem");
