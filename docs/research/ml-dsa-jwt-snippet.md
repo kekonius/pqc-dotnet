@@ -3,8 +3,12 @@
 - **Question**: does the `dotnet-pqc` skill's TOKENS.md snippet compile and run, does `TokenValidationParameters` accept a `TimeProvider`, does RFC 9964 carry a complete example usable as a known answer, and does `MlDsaSecurityKey` leave the `MLDsa` it is given undisposed? (#10)
 - **Retrieved**: 2026-12-11
 - **Sources**:
-  - A throwaway console app, compiled and run in the image below. It is not in the repo. Everything this file reports from it is the program's own output.
-  - `AzureAD/azure-activedirectory-identitymodel-extensions-for-dotnet` at tags `8.19.0` and `8.25.0`: `src/Microsoft.IdentityModel.Tokens/MlDsaSecurityKey.cs`, `TokenValidationParameters.cs`, `Validators.cs`, `Microsoft.IdentityModel.Tokens.csproj`.
+  - A throwaway console app, compiled and run in the image below. It is not in the repo, so its results are reproduced here as the program printed them, together with the code that matters (the snippet) and each check's inputs.
+  - `AzureAD/azure-activedirectory-identitymodel-extensions-for-dotnet` at tags `8.19.0` and `8.25.0`, under `src/Microsoft.IdentityModel.Tokens/`:
+    - `MlDsaSecurityKey.cs`: https://github.com/AzureAD/azure-activedirectory-identitymodel-extensions-for-dotnet/blob/8.19.0/src/Microsoft.IdentityModel.Tokens/MlDsaSecurityKey.cs and https://github.com/AzureAD/azure-activedirectory-identitymodel-extensions-for-dotnet/blob/8.25.0/src/Microsoft.IdentityModel.Tokens/MlDsaSecurityKey.cs
+    - `TokenValidationParameters.cs`: https://github.com/AzureAD/azure-activedirectory-identitymodel-extensions-for-dotnet/blob/8.19.0/src/Microsoft.IdentityModel.Tokens/TokenValidationParameters.cs and https://github.com/AzureAD/azure-activedirectory-identitymodel-extensions-for-dotnet/blob/8.25.0/src/Microsoft.IdentityModel.Tokens/TokenValidationParameters.cs
+    - `Validators.cs`: https://github.com/AzureAD/azure-activedirectory-identitymodel-extensions-for-dotnet/blob/8.19.0/src/Microsoft.IdentityModel.Tokens/Validators.cs and https://github.com/AzureAD/azure-activedirectory-identitymodel-extensions-for-dotnet/blob/8.25.0/src/Microsoft.IdentityModel.Tokens/Validators.cs
+    - `Microsoft.IdentityModel.Tokens.csproj`: https://github.com/AzureAD/azure-activedirectory-identitymodel-extensions-for-dotnet/blob/8.25.0/src/Microsoft.IdentityModel.Tokens/Microsoft.IdentityModel.Tokens.csproj
   - RFC 9964, "ML-DSA for JSON Object Signing and Encryption (JOSE) and CBOR Object Signing and Encryption (COSE)", May 2026, Standards Track: https://www.rfc-editor.org/rfc/rfc9964.txt
   - GitHub advisory GHSA-jhxf-6qff-p2jg (CVE-2026-128145), published 2026-12-10: https://github.com/advisories/GHSA-jhxf-6qff-p2jg
 

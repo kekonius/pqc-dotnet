@@ -1,6 +1,6 @@
 # Tokens
 
-The disclosed half of [`dotnet-pqc`](SKILL.md) for JWT, JOSE and COSE with ML-DSA. The Microsoft.IdentityModel section and RFC 9964 were checked on 2026-12-11 by compiling and running the snippet below on `sdk:10.0-alpine`: [docs/research/ml-dsa-jwt-snippet.md](../../../docs/research/ml-dsa-jwt-snippet.md).
+The disclosed half of [`dotnet-pqc`](SKILL.md) for JWT, JOSE and COSE with ML-DSA. Checked on 2026-12-11: the Microsoft.IdentityModel section by compiling and running the snippet below on `sdk:10.0-alpine`, and RFC 9964 by reading Sections 3 to 8 and running its Appendix A.1 examples: [docs/research/ml-dsa-jwt-snippet.md](../../../docs/research/ml-dsa-jwt-snippet.md).
 
 ## The standard
 
@@ -40,10 +40,10 @@ TokenValidationResult result = await handler.ValidateTokenAsync(jwt, new TokenVa
 });
 ```
 
-This snippet compiles unchanged, with no `SYSLIB5006` opt-in, against 8.19.0 and 8.25.0, and issues and validates an ML-DSA-65 token of 4607 characters.
+This snippet compiles unchanged, with no `SYSLIB5006` opt-in, against 8.19.0 and 8.25.0, and issues and validates an ML-DSA-65 token of 4607 characters on `sdk:10.0-alpine`. Windows was not run.
 
-- **`ValidAlgorithms` is the control.** It pins the verifier to its own configuration, so a token that names another `alg` is refused. Its tamper test swaps the header's `alg`. The refusal arrives as `SecurityTokenInvalidSignatureException` or `SecurityTokenSignatureKeyNotFoundException` (IDX10517), depending on whether the token has a `kid`, never as an algorithm exception: assert `IsValid` is false, not the exception type.
-- **The key does not own the `MLDsa`.** `MlDsaSecurityKey` is itself `IDisposable`, but disposing it leaves an `MLDsa` you passed in untouched: keep the `using`. It owns and disposes the `MLDsa` only when it was built from a `JsonWebKey`.
+- **`ValidAlgorithms` is the control.** It pins the verifier to its own configuration, so a token that names another `alg` is refused. Its tamper test swaps the header's `alg`. At 8.19.0 and 8.25.0 the refusal arrived as `SecurityTokenInvalidSignatureException` when the token had a `kid` and as `SecurityTokenSignatureKeyNotFoundException` (IDX10517) when it had none, not as an algorithm exception. That is observed behaviour, not a contract: assert `IsValid` is false, not the exception type.
+- **The key does not own the `MLDsa`.** `MlDsaSecurityKey` is itself `IDisposable`, but disposing it leaves an `MLDsa` you passed in untouched: keep the `using` on the `MLDsa`, and dispose the key as well when you are done with it. It owns and disposes the `MLDsa` only when it was built from a `JsonWebKey`.
 - **No public `TimeProvider`.** `TokenValidationParameters.TimeProvider` is `internal`. Inject a clock through `LifetimeValidator`, which replaces the default lifetime check, and set `Expires`, `IssuedAt` and `NotBefore` on the descriptor from the same `TimeProvider`.
 - **Check the resolved version.** `Microsoft.AspNetCore.Authentication.JwtBearer` brings IdentityModel in transitively, and a version below 8.19.0 has no `MlDsaSecurityKey`. Reference `Microsoft.IdentityModel.JsonWebTokens` directly, and read `dotnet list package --include-transitive`.
 - **Pin `Microsoft.Bcl.Cryptography`.** IdentityModel 8.25.0 brings in `Microsoft.Bcl.Cryptography` 10.0.2, which GHSA-jhxf-6qff-p2jg (CVE-2026-128145) marks vulnerable below 10.0.16. NuGet raises `NU1903`, and `dotnet build -warnaserror` fails on it. A direct reference to 10.0.16 builds clean.
@@ -65,7 +65,7 @@ An ES256 signature is 86 characters, so an ML-DSA-65 token is about 4.3 KB large
 
 ## Sources
 
-- RFC 9964 (May 2026), Sections 3 to 7 and Appendix A.1; `draft-ietf-jose-pq-composite-sigs` (October 2026).
+- RFC 9964 (May 2026), Sections 3 to 8 and Appendix A.1; `draft-ietf-jose-pq-composite-sigs` (October 2026).
 - `AzureAD/azure-activedirectory-identitymodel-extensions-for-dotnet`: `src/Microsoft.IdentityModel.Tokens/MlDsaSecurityKey.cs`, `SecurityAlgorithms.cs`; first present at tag `8.19.0`, absent at `8.18.0`; `TokenValidationParameters.cs` and `Validators.cs` at `8.19.0` and `8.25.0`.
 - GHSA-jhxf-6qff-p2jg (2026-12-10).
 - The compiled spike: [docs/research/ml-dsa-jwt-snippet.md](../../../docs/research/ml-dsa-jwt-snippet.md).
