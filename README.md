@@ -52,6 +52,21 @@ On a host without PQC support, the PQC tests skip and the run stays green, which
 
 On a Linux host the container writes `bin/` and `obj/` into your checkout as root. Delete them with `sudo` if a later build on the host complains.
 
+## Research
+
+Every claim a README makes about a platform or a standard comes from a findings file under [`docs/research/`](docs/research/), with its question, its primary sources and the date they were read:
+
+- [PQC on macOS in .NET 10](docs/research/macos-pqc-dotnet10.md)
+- [OpenSSL in Ubuntu 24.04 and the default .NET 10 image tags](docs/research/ubuntu-openssl-default-images.md)
+- [OpenSSL groups through `OPENSSL_CONF` in the Alpine image](docs/research/openssl-conf-hybrid-tls-alpine.md)
+- [Windows requirements for PQC in .NET 10](docs/research/windows-pqc-requirements.md)
+- [Windows runner PQC capabilities](docs/research/windows-runner-pqc.md)
+- [Windows Schannel X25519MLKEM768 on the hosted runner](docs/research/windows-schannel-hybrid-tls.md)
+- [pqc-doctor reasons: CVE-2026-2673 and Windows CNG PQC](docs/research/pqc-doctor-reasons.md)
+- [P-256 public point validation in the .NET 10 BCL](docs/research/p256-point-validation.md)
+- [ML-DSA JWT snippet against Microsoft.IdentityModel](docs/research/ml-dsa-jwt-snippet.md)
+- [ML-DSA JWT recipe: urgency, hybrid JOSE status, header size limits](docs/research/ml-dsa-jwt-recipe.md)
+
 ## Contributing
 
 [CONTRIBUTING.md](CONTRIBUTING.md) has the verify commands and the shape a recipe takes.
