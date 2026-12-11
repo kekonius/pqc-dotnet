@@ -8,6 +8,7 @@
     <Project Path="src/CryptoAgility/CryptoAgility.csproj" />
     <Project Path="src/KeyWrapping/KeyWrapping.csproj" />
     <Project Path="src/MlDsaJwt/MlDsaJwt.csproj" />
+    <Project Path="src/PqcDoctor.Experimental/PqcDoctor.Experimental.csproj" />
     <Project Path="src/PqcDoctor/PqcDoctor.csproj" />
   </Folder>
   <Folder Name="/tests/">
@@ -17,6 +18,7 @@
     <Project Path="tests/MlDsaJwt.Tests/MlDsaJwt.Tests.csproj" />
     <Project Path="tests/PlatformGate.Tests/PlatformGate.Tests.csproj" />
     <Project Path="tests/PlatformGate/PlatformGate.csproj" />
+    <Project Path="tests/PqcDoctor.Experimental.Tests/PqcDoctor.Experimental.Tests.csproj" />
     <Project Path="tests/PqcDoctor.Tests/PqcDoctor.Tests.csproj" />
   </Folder>
 </Solution>

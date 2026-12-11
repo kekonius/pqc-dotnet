@@ -1,34 +1,40 @@
 using System.Runtime.InteropServices;
 using System.Security.Cryptography;
+using Microsoft.Win32;
 
 namespace PqcDoctor;
 
-/// <summary>Runs every capability probe on the machine this process runs on.</summary>
+/// <summary>Reads the facts about the machine this process runs on. The probes themselves live in Program.cs.</summary>
 public static class ThisMachine
 {
-    public static CapabilityRecord Probe() => new(
-        [
-            new Capability(nameof(MLKem), MLKem.IsSupported),
-            new Capability(nameof(MLDsa), MLDsa.IsSupported),
-        ],
-        CryptoLibrary(),
-        RuntimeInformation.OSDescription,
-        Environment.OSVersion.Version.ToString());
-
-    private static string CryptoLibrary()
+    public static Host Host()
     {
         if (OperatingSystem.IsWindows())
         {
-            return "Windows CNG";
+            return new Host(HostOs.Windows, RuntimeInformation.OSDescription, WindowsBuild(), OpenSsl: null);
         }
 
         if (OperatingSystem.IsLinux())
         {
-            // OPENSSL_VERSION_NUMBER for OpenSSL 3 is 0xMNN00PP0: major, minor, patch.
-            long version = SafeEvpPKeyHandle.OpenSslVersion;
-            return $"OpenSSL {(version >> 28) & 0xF}.{(version >> 20) & 0xFF}.{(version >> 4) & 0xFF}";
+            return new Host(HostOs.Linux, RuntimeInformation.OSDescription, OsVersion(),
+                OpenSslVersion.FromVersionNumber(SafeEvpPKeyHandle.OpenSslVersion));
         }
 
-        return "none: .NET 10 has no PQC on this OS";
+        return new Host(OperatingSystem.IsMacOS() ? HostOs.MacOS : HostOs.Other,
+            RuntimeInformation.OSDescription, OsVersion(), OpenSsl: null);
+    }
+
+    private static string OsVersion() => Environment.OSVersion.Version.ToString();
+
+    // Environment.OSVersion stops at the build number. The update build revision (UBR) is what
+    // tells one cumulative update from another, and Windows keeps it only in the registry.
+    [System.Runtime.Versioning.SupportedOSPlatform("windows")]
+    private static string WindowsBuild()
+    {
+        Version version = Environment.OSVersion.Version;
+        object? ubr = Registry.GetValue(@"HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows NT\CurrentVersion", "UBR", null);
+        return ubr is int revision
+            ? $"{version.Major}.{version.Minor}.{version.Build}.{revision}"
+            : version.ToString();
     }
 }

@@ -1,0 +1,5 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <ProjectReference Include="../../src/PqcDoctor.Experimental/PqcDoctor.Experimental.csproj" />
+  </ItemGroup>
+</Project>
