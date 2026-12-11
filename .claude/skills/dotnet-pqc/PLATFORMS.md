@@ -17,7 +17,7 @@ The disclosed half of [`dotnet-pqc`](SKILL.md) for where PQC runs. Two separate 
 | Environment | Crypto library | PQC |
 | ----------- | -------------- | --- |
 | `mcr.microsoft.com/dotnet/*:10.0`, `10.0-noble` (Ubuntu 24.04) | OpenSSL 3.0 | No |
-| `mcr.microsoft.com/dotnet/*:10.0-alpine` (Alpine 3.22) | OpenSSL 3.5 | Yes |
+| `mcr.microsoft.com/dotnet/*:10.0-alpine` (Alpine 3.24.4, OpenSSL 3.5.10, on 2026-12-11) | OpenSSL 3.5 | Yes. The SDK tag has no `openssl` CLI: `apk add openssl` |
 | GitHub `ubuntu-24.04` runner, native | OpenSSL 3.0 | No: run the tests inside the Alpine SDK container |
 | GitHub Windows Server 2025 runner | CNG | Expected yes: let `pqc-doctor` confirm it in the first CI run |
 | Debian 13 | OpenSSL 3.5 | Yes, but Microsoft ships no Debian image for .NET 10: install .NET yourself |
@@ -45,7 +45,7 @@ system_default = tls_system_default
 Groups = X25519MLKEM768:X25519
 ```
 
-- Public write-ups prove this by patching the image's `/etc/ssl/openssl.cnf`. A repo-local file named by the `OPENSSL_CONF` environment variable is the tidier form, and the recipe's probe is what proves it.
+- Public write-ups prove this by patching the image's `/etc/ssl/openssl.cnf`. A repo-local file named by the `OPENSSL_CONF` environment variable is the tidier form, and it works: in `sdk:10.0-alpine`, Kestrel run with such a file pinned to `X25519MLKEM768` refuses an X25519-only client, and with the variable unset accepts one (`docs/research/openssl-conf-hybrid-tls-alpine.md`, 2026-12-11). The file replaces the system config rather than extending it. Set it before the process starts: the spike did not test changing it under a running server.
 - Write the group list out in full. On OpenSSL 3.5.0 to 3.5.5 and 3.6.0 to 3.6.1 a server list built with the `DEFAULT` keyword can select an unexpected group (CVE-2026-2673, fixed in 3.5.6 and 3.6.2).
 - Probe: `openssl s_client -connect host:443 -tls1_3 -groups X25519MLKEM768 </dev/null`. The client offers that group alone, so a completed handshake proves it was negotiated. The probing side needs OpenSSL 3.5 too.
 
