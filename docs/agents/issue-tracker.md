@@ -29,14 +29,14 @@ When set to `yes`, external PRs (author association `CONTRIBUTOR`, `FIRST_TIME_C
 - **PR title**: same style as the commits. **PR body**: what changed and why, then `Closes #<issue>`.
 - **Create**: `gh pr create --base main --title "..." --body "..."`.
 - **Merge method**: squash. `gh pr merge <number> --squash --delete-branch`.
-- **CI checks to wait for**: `linux-alpine` (every .NET step inside the `sdk:10.0-alpine` image: `pqc-doctor --require MLKem,MLDsa` and `pqc-doctor-experimental`, publishing both reports as `pqc-doctor-linux-alpine`, then build, format and tests with `PQC_REQUIRED=1`) and `windows` (on the hosted `windows-2025` runner: the same two executables, publishing both reports as `pqc-doctor-windows`, then build, format and tests with `PQC_REQUIRED=1`). The `main` ruleset requires both. `gh pr checks <number> --watch` blocks until they finish.
+- **CI checks to wait for**: `linux-alpine` (every .NET step inside the `sdk:10.0-alpine` image: `pqc-doctor --require MLKem,MLDsa` and `pqc-doctor-experimental`, publishing both reports as `pqc-doctor-linux-alpine`, then build, format and tests with `PQC_REQUIRED=1`) and `windows` (on the hosted `windows-2025` runner: the same two executables, publishing both reports as `pqc-doctor-windows`, then build and format, then `x25519_mlkem768` first in Schannel's curve list, asserted with `Get-TlsEccCurve`, and an OpenSSL 3.5+ client, then tests with `PQC_REQUIRED=1`). The `main` ruleset requires both. `gh pr checks <number> --watch` blocks until they finish.
 - **Auto-merge policy**: `land` merges once every check is green and the PR has no requested changes. A red check is never merged around.
 
 ### CI exceptions
 
 Every exception names the ticket that removes it. This list may only shrink: adding an entry takes an ADR.
 
-- **Windows hybrid TLS may be proven by hand.** Marked for removal: #12 removes it. The spike (#9) found the probe can be automated on the hosted runner, provided the group goes first in the ECC Curve Order policy rather than through `Enable-TlsEccCurve` alone (`docs/research/windows-schannel-hybrid-tls.md`).
+None.
 
 ## Backlog
 
