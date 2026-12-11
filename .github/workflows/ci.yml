@@ -154,14 +154,14 @@ jobs:
         run: |
           $dll = 'src/HybridTls/bin/Debug/net10.0/HybridTls.dll'
           dotnet dev-certs https | Out-Null
-          function Probe($label, [hashtable] $envs) {
+          function Probe($label, [hashtable] $envs, [string[]] $groups = @('P-256', 'X25519MLKEM768')) {
             $psi = [System.Diagnostics.ProcessStartInfo]::new('dotnet', "$dll --urls https://127.0.0.1:5011")
             $psi.UseShellExecute = $false; $psi.RedirectStandardOutput = $true
             foreach ($k in $envs.Keys) { $psi.Environment[$k] = $envs[$k] }
             $p = [System.Diagnostics.Process]::Start($psi)
             try {
               Start-Sleep -Seconds 6
-              foreach ($g in 'P-256', 'X25519MLKEM768') {
+              foreach ($g in $groups) {
                 $out = '' | openssl s_client -connect 127.0.0.1:5011 -tls1_3 -groups $g 2>&1 | Out-String
                 $line = ($out -split "`n" | Select-String 'Negotiated TLS1.3 group|Peer Temp Key|alert|Cipher is') -join ' | '
                 "[$label] -groups $g exit $LASTEXITCODE : $line"
@@ -177,8 +177,10 @@ jobs:
           $req = [System.Security.Cryptography.X509Certificates.CertificateRequest]::new('CN=localhost', $rsa, 'SHA256', [System.Security.Cryptography.RSASignaturePadding]::Pkcs1)
           $c = $req.CreateSelfSigned([DateTimeOffset]::UtcNow.AddMinutes(-5), [DateTimeOffset]::UtcNow.AddDays(1))
           Set-Content "$dir/rsa.pem" $c.ExportCertificatePem(); Set-Content "$dir/rsa.key" $rsa.ExportPkcs8PrivateKeyPem()
+          "OS build: $((Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion').CurrentBuild).$((Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion').UBR)"
+          openssl version
           Probe 'dev-cert' @{ ASPNETCORE_ENVIRONMENT = 'Development' }
-          Probe 'ec-pem' @{ ASPNETCORE_ENVIRONMENT = 'Production'; Kestrel__Certificates__Default__Path = "$dir/ec.pem"; Kestrel__Certificates__Default__KeyPath = "$dir/ec.key" }
+          Probe 'ec-pem' @{ ASPNETCORE_ENVIRONMENT = 'Production'; Kestrel__Certificates__Default__Path = "$dir/ec.pem"; Kestrel__Certificates__Default__KeyPath = "$dir/ec.key" } @('P-256', 'X25519MLKEM768', 'X25519MLKEM768:P-256', 'X25519MLKEM768:P-384')
           Probe 'rsa-pem' @{ ASPNETCORE_ENVIRONMENT = 'Production'; Kestrel__Certificates__Default__Path = "$dir/rsa.pem"; Kestrel__Certificates__Default__KeyPath = "$dir/rsa.key" }
           $global:LASTEXITCODE = 0
 
