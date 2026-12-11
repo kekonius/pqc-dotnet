@@ -36,7 +36,7 @@ When set to `yes`, external PRs (author association `CONTRIBUTOR`, `FIRST_TIME_C
 
 Every exception names the ticket that removes it. This list may only shrink: adding an entry takes an ADR.
 
-- **Windows hybrid TLS may be proven by hand.** Applies only if the Windows Schannel spike takes its fallback; the README then documents the manual proof. Removed by #12 if the spike (#9) finds the probe can be automated; otherwise #12 keeps it and documents the hand proof.
+- **Windows hybrid TLS may be proven by hand.** Marked for removal: #12 removes it. The spike (#9) found the probe can be automated on the hosted runner, provided the group goes first in the ECC Curve Order policy rather than through `Enable-TlsEccCurve` alone (`docs/research/windows-schannel-hybrid-tls.md`).
 
 ## Backlog
 

@@ -1,0 +1,179 @@
+name: spike-schannel
+
+# Spike for #9: can the hosted Windows runner enable the X25519MLKEM768 group in Schannel,
+# and can CI prove a Kestrel handshake on it? The findings are in
+# docs/research/windows-schannel-hybrid-tls.md. The job records its outcome rather than
+# failing on it: outcome (b), no hybrid handshake, is an answer, not a broken build. It turns
+# red only when a setup step breaks. Re-run it by hand when the runner image changes.
+
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - .github/workflows/spike-schannel.yml
+
+permissions:
+  contents: read
+
+jobs:
+  schannel:
+    name: schannel-spike
+    runs-on: windows-2025
+    env:
+      DOTNET_CLI_TELEMETRY_OPTOUT: "1"
+      DOTNET_NOLOGO: "1"
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-dotnet@v6
+        with:
+          global-json-file: global.json
+
+      - name: Record the runner
+        run: |
+          $env:SPIKE_DIR = Join-Path $env:RUNNER_TEMP 'spike'
+          "SPIKE_DIR=$env:SPIKE_DIR" >> $env:GITHUB_ENV
+          New-Item -ItemType Directory -Force -Path $env:SPIKE_DIR | Out-Null
+          & {
+            "ImageOS:      $env:ImageOS"
+            "ImageVersion: $env:ImageVersion"
+            $cv = Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion'
+            "Product:      $($cv.ProductName)"
+            "DisplayVer:   $($cv.DisplayVersion)"
+            "Build.UBR:    $($cv.CurrentBuild).$($cv.UBR)"
+            ""
+            "Get-HotFix -Id KB5099536:"
+            $kb = Get-HotFix -Id KB5099536 -ErrorAction SilentlyContinue
+            if ($kb) { $kb | Format-Table -AutoSize | Out-String } else { "  not listed" }
+            ""
+            "Get-HotFix (all):"
+            Get-HotFix | Sort-Object InstalledOn | Format-Table HotFixID, Description, InstalledOn -AutoSize | Out-String
+            ""
+            "TLS 1.3 server key (absent means the OS default):"
+            $key = 'HKLM:\SYSTEM\CurrentControlSet\Control\SecurityProviders\SCHANNEL\Protocols\TLS 1.3\Server'
+            if (Test-Path $key) { Get-ItemProperty $key | Out-String } else { "  absent" }
+          } *>&1 | Tee-Object -FilePath "$env:SPIKE_DIR\runner.txt"
+
+      - name: Record the curve configuration
+        run: |
+          & {
+            "Get-TlsEccCurve:"
+            Get-TlsEccCurve | Out-String
+            foreach ($key in 'HKLM:\SOFTWARE\Policies\Microsoft\Cryptography\Configuration\SSL\00010002',
+                             'HKLM:\SYSTEM\CurrentControlSet\Control\Cryptography\Configuration\Local\SSL\00010002') {
+              "${key}:"
+              if (Test-Path $key) { Get-ItemProperty $key | Select-Object * -ExcludeProperty PS* | Format-List | Out-String } else { "  absent" }
+            }
+          } *>&1 | Tee-Object -FilePath "$env:SPIKE_DIR\curves-before.txt"
+
+      - name: Install an OpenSSL 3.5+ client
+        run: |
+          choco upgrade openssl -y --no-progress | Out-Null
+          $exe = Get-ChildItem 'C:\Program Files\OpenSSL*\bin\openssl.exe' -ErrorAction SilentlyContinue |
+            Select-Object -First 1 -ExpandProperty FullName
+          if (-not $exe) { throw 'choco did not leave an openssl.exe under C:\Program Files\OpenSSL*' }
+          $version = & $exe version
+          "$exe" | Tee-Object -FilePath "$env:SPIKE_DIR\openssl.txt"
+          $version | Tee-Object -FilePath "$env:SPIKE_DIR\openssl.txt" -Append
+          if ($version -notmatch '^OpenSSL (\d+)\.(\d+)') { throw "unreadable version: $version" }
+          if ([int]$Matches[1] -lt 3 -or ([int]$Matches[1] -eq 3 -and [int]$Matches[2] -lt 5)) {
+            throw "need OpenSSL 3.5 or newer, got: $version"
+          }
+          "OPENSSL_EXE=$exe" >> $env:GITHUB_ENV
+
+      # Kestrel runs inside the probe script, not in a step of its own: the runner ends a
+      # step's child processes when the step ends.
+      - name: Build a throwaway Kestrel endpoint and the probe script
+        run: |
+          $app = Join-Path $env:RUNNER_TEMP 'kestrel-probe'
+          dotnet new web -o $app --force | Out-Null
+          dotnet dev-certs https | Out-Null
+          dotnet build $app -c Release | Out-Null
+          if ($LASTEXITCODE -ne 0) { throw 'build failed' }
+          "PROBE_APP=$app" >> $env:GITHUB_ENV
+          @'
+          param([string] $Label)
+          $env:ASPNETCORE_ENVIRONMENT = 'Development'
+          $server = Start-Process dotnet -PassThru -ArgumentList 'run', '--no-build', '-c', 'Release', '--no-launch-profile',
+            '--project', $env:PROBE_APP, '--urls', 'https://127.0.0.1:5001' `
+            -RedirectStandardOutput "$env:SPIKE_DIR\kestrel-$Label.out.txt" -RedirectStandardError "$env:SPIKE_DIR\kestrel-$Label.err.txt"
+          try {
+            $up = $false
+            for ($i = 0; $i -lt 60 -and -not $up; $i++) {
+              try { Invoke-WebRequest https://127.0.0.1:5001/ -SkipCertificateCheck -TimeoutSec 2 | Out-Null; $up = $true }
+              catch { Start-Sleep -Seconds 1 }
+            }
+            if (-not $up) { throw 'Kestrel did not answer within 60 s' }
+            $results = @{}
+            foreach ($group in 'P-256', 'X25519MLKEM768') {
+              $out = '' | & $env:OPENSSL_EXE s_client -connect 127.0.0.1:5001 -tls1_3 -groups $group 2>&1 | Out-String
+              $code = $LASTEXITCODE
+              "$out`nexit code: $code" | Out-File "$env:SPIKE_DIR\s_client-$Label-$group.txt"
+              Write-Host "===== ${Label}: -groups $group (exit $code) ====="
+              Write-Host $out
+              $results[$group] = ($code -eq 0 -and $out -match 'New, TLSv1\.3, Cipher is TLS_')
+            }
+            if (-not $results['P-256']) { throw 'the P-256 control failed: the endpoint is broken, not the group' }
+            "HYBRID_$($Label.ToUpper())=$($results['X25519MLKEM768'])" >> $env:GITHUB_ENV
+            "$Label hybrid handshake: $($results['X25519MLKEM768'])" | Tee-Object -FilePath "$env:SPIKE_DIR\outcome.txt" -Append
+          } finally {
+            Stop-Process -Id $server.Id -Force -ErrorAction SilentlyContinue
+            Get-Process -Name kestrel-probe -ErrorAction SilentlyContinue | Stop-Process -Force
+          }
+          # A refused handshake is a result, not a step failure: the runner would otherwise
+          # exit the step with s_client's exit code.
+          $global:LASTEXITCODE = 0
+          '@ | Out-File (Join-Path $env:RUNNER_TEMP 'probe.ps1')
+
+      - name: "Attempt 1: Enable-TlsEccCurve"
+        run: |
+          & {
+            "Enable-TlsEccCurve -Name x25519_mlkem768 -Position 0"
+            try { Enable-TlsEccCurve -Name x25519_mlkem768 -Position 0 -ErrorAction Stop; "  returned" }
+            catch { "  threw: $_" }
+            ""
+            "Get-TlsEccCurve (after):"
+            Get-TlsEccCurve | Out-String
+            $key = 'HKLM:\SYSTEM\CurrentControlSet\Control\Cryptography\Configuration\Local\SSL\00010002'
+            "${key}:"
+            if (Test-Path $key) { Get-ItemProperty $key | Select-Object * -ExcludeProperty PS* | Format-List | Out-String } else { "  absent" }
+          } *>&1 | Tee-Object -FilePath "$env:SPIKE_DIR\curves-cmdlet.txt"
+          & (Join-Path $env:RUNNER_TEMP 'probe.ps1') -Label cmdlet
+
+      # The Group Policy "ECC Curve Order" setting is this registry value; a policy list, when
+      # present, takes precedence over the local list the cmdlet edits.
+      - name: "Attempt 2: the ECC Curve Order policy"
+        if: env.HYBRID_CMDLET != 'True'
+        run: |
+          & {
+            $key = 'HKLM:\SOFTWARE\Policies\Microsoft\Cryptography\Configuration\SSL\00010002'
+            $current = if (Test-Path $key) { (Get-ItemProperty $key -ErrorAction SilentlyContinue).EccCurves } else { $null }
+            if (-not $current) { throw 'no ECC Curve Order policy on this image: attempt 2 does not apply, and attempt 1 failed for another reason' }
+            $order = @('x25519_mlkem768') + @($current | Where-Object { $_ -ne 'x25519_mlkem768' })
+            New-Item -Path $key -Force | Out-Null
+            New-ItemProperty -Path $key -Name EccCurves -PropertyType MultiString -Value $order -Force | Out-Null
+            "Set ${key}\EccCurves = $($order -join ', ')"
+            ""
+            "Get-TlsEccCurve (after):"
+            Get-TlsEccCurve | Out-String
+          } *>&1 | Tee-Object -FilePath "$env:SPIKE_DIR\curves-policy.txt"
+          & (Join-Path $env:RUNNER_TEMP 'probe.ps1') -Label policy
+
+      - name: Outcome
+        run: |
+          $outcome = if ($env:HYBRID_CMDLET -eq 'True') { '(a) automated proof works with Enable-TlsEccCurve' }
+                     elseif ($env:HYBRID_POLICY -eq 'True') { '(a) automated proof works through the ECC Curve Order policy' }
+                     else { '(b) fallback: no attempt negotiated X25519MLKEM768' }
+          "outcome: $outcome" | Tee-Object -FilePath "$env:SPIKE_DIR\outcome.txt" -Append
+          "### Schannel spike (#9)`n`nImage $env:ImageOS $env:ImageVersion`n`nOutcome **$outcome**" >> $env:GITHUB_STEP_SUMMARY
+
+      - name: Publish the spike record
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: schannel-spike
+          path: ${{ runner.temp }}\spike
+          if-no-files-found: error
