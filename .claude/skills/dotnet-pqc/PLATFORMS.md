@@ -17,7 +17,7 @@ The disclosed half of [`dotnet-pqc`](SKILL.md) for where PQC runs. Two separate 
 | Environment | Crypto library | PQC |
 | ----------- | -------------- | --- |
 | `mcr.microsoft.com/dotnet/*:10.0`, `10.0-noble` (Ubuntu 24.04) | OpenSSL 3.0 | No |
-| `mcr.microsoft.com/dotnet/*:10.0-alpine` (Alpine 3.24.4, OpenSSL 3.5.10, on 2026-12-11) | OpenSSL 3.5 | Yes. The SDK tag has no `openssl` CLI: `apk add openssl` |
+| `mcr.microsoft.com/dotnet/*:10.0-alpine` (Alpine 3.24.4 on 2026-12-11) | OpenSSL 3.5.10 | Yes. The SDK tag has no `openssl` CLI: `apk add openssl`. `docs/research/openssl-conf-hybrid-tls-alpine.md` |
 | GitHub `ubuntu-24.04` runner, native | OpenSSL 3.0 | No: run the tests inside the Alpine SDK container |
 | GitHub Windows Server 2025 runner | CNG | Expected yes: let `pqc-doctor` confirm it in the first CI run |
 | Debian 13 | OpenSSL 3.5 | Yes, but Microsoft ships no Debian image for .NET 10: install .NET yourself |
