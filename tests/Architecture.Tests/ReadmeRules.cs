@@ -3,9 +3,13 @@ using System.Text.RegularExpressions;
 namespace Architecture.Tests;
 
 /// <summary>
+/// The rules the repo's Markdown keeps.
 /// Claim traceability: a README paragraph that names an RFC, a CVE, a Windows KB or an IETF
 /// draft must link to a Markdown findings file under docs/research/ by a repo-relative path.
 /// Reads the repo only; it does not check that the link resolves or what the source says.
+/// No overclaiming: no document calls the code production-ready, audited, quantum-proof or
+/// FIPS-validated. "Unaudited" is not an overclaim.
+/// The index: a document links each of a set of files by its repo-relative path.
 /// </summary>
 internal static partial class ReadmeRules
 {
@@ -20,6 +24,19 @@ internal static partial class ReadmeRules
             .Select(paragraph => paragraph.Trim())
             .Where(paragraph => Claim().IsMatch(paragraph) && !LinksToResearch(paragraph, references))
             .ToList();
+    }
+
+    public static IReadOnlyList<string> Overclaims(string markdown) =>
+        Overclaim().Matches(markdown).Select(m => m.Value).ToList();
+
+    /// <summary>The names whose path, as <paramref name="pathOf"/> spells it, no inline link in the Markdown targets.</summary>
+    public static IReadOnlyList<string> Unlinked(string markdown, IEnumerable<string> names, Func<string, string> pathOf)
+    {
+        var targets = InlineLink().Matches(markdown)
+            .Select(m => m.Groups["target"].Value.Split('#')[0])
+            .ToHashSet(StringComparer.Ordinal);
+
+        return names.Where(name => !targets.Contains(pathOf(name))).ToList();
     }
 
     private static bool LinksToResearch(string paragraph, Dictionary<string, string> references)
@@ -41,6 +58,9 @@ internal static partial class ReadmeRules
 
     [GeneratedRegex(@"(?:^|/)docs/research/[^/#?]+\.md(?:#.*)?$")]
     private static partial Regex ResearchFile();
+
+    [GeneratedRegex(@"\b(?:production[- ]ready|audited|quantum[- ]proof|FIPS[- ]validated)\b", RegexOptions.IgnoreCase)]
+    private static partial Regex Overclaim();
 
     [GeneratedRegex(@"\n[ \t]*\n")]
     private static partial Regex ParagraphSplit();
