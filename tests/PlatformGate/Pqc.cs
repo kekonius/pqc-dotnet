@@ -125,7 +125,7 @@ public static class Pqc
     // Schannel's effective curve list, one name per line, through the cmdlet the README prints.
     private static string[]? SchannelEccCurves()
     {
-        string? output = Run("powershell.exe", "-NoProfile", "-NonInteractive", "-Command", "Get-TlsEccCurve");
+        string? output = Run("powershell.exe", "-NoProfile", "-NonInteractive", "-Command", "Get-TlsEccCurve | ForEach-Object { $_ }");
         return output?.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
     }
 }
