@@ -53,7 +53,7 @@ Loading an ML-DSA certificate for Kestrel with `X509Certificate2.CreateFromPemFi
 
 - Member lists, sizes for every parameter set, names that articles get wrong, X.509, COSE, and the package for older frameworks: [API.md](API.md).
 - Operating systems, container images, CI runners, and TLS groups on OpenSSL and Schannel: [PLATFORMS.md](PLATFORMS.md).
-- JWT and JOSE with ML-DSA, Microsoft.IdentityModel, token sizes: [TOKENS.md](TOKENS.md).
+- JWT and JOSE with ML-DSA, Microsoft.IdentityModel, token sizes: [TOKENS.md](TOKENS.md). It carries its own check date, for IdentityModel and RFC 9964; the date above covers the `dotnet/runtime` reference source.
 
 ## When this file and the build disagree
 
