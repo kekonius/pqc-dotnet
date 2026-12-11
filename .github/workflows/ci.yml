@@ -106,21 +106,29 @@ jobs:
         run: dotnet format --verify-no-changes --no-restore
 
       # Hybrid TLS (src/HybridTls): Schannel offers x25519_mlkem768 only once it is in the
-      # machine-wide curve list. The image sets an ECC Curve Order policy, which overrides the
-      # local list that Enable-TlsEccCurve edits, so the group goes first in the policy value
-      # (docs/decisions/ADR-0005-windows-ci-writes-the-ecc-curve-order-policy.md). The step
-      # fails unless Get-TlsEccCurve then reports it at position 0.
+      # machine-wide curve list. Enable-TlsEccCurve puts it first in the local list; the image
+      # also sets an ECC Curve Order policy, which overrides the local order, so the group goes
+      # first in the policy value too (docs/decisions/ADR-0005-windows-ci-writes-the-ecc-curve-order-policy.md).
+      # The step fails unless Get-TlsEccCurve then reports it at position 0.
       - name: Put x25519_mlkem768 first in Schannel's curve list
         shell: pwsh
         run: |
-          "Get-TlsEccCurve (before): $((Get-TlsEccCurve) -join ', ')"
-          $key = 'HKLM:\SOFTWARE\Policies\Microsoft\Cryptography\Configuration\SSL\00010002'
-          $current = if (Test-Path $key) { (Get-ItemProperty $key -ErrorAction SilentlyContinue).EccCurves } else { $null }
-          if (-not $current) { $current = @(Get-TlsEccCurve | ForEach-Object { $_ }) }
-          $order = @('x25519_mlkem768') + @($current | Where-Object { $_ -ne 'x25519_mlkem768' })
-          New-Item -Path $key -Force | Out-Null
-          New-ItemProperty -Path $key -Name EccCurves -PropertyType MultiString -Value $order -Force | Out-Null
-          $after = @(Get-TlsEccCurve | ForEach-Object { $_ })  # the cmdlet emits one List; unroll it
+          # The cmdlet emits one List object; ForEach-Object unrolls it into its names.
+          function Get-Curves { @(Get-TlsEccCurve | ForEach-Object { $_ }) }
+          "Get-TlsEccCurve (before): $((Get-Curves) -join ', ')"
+          Enable-TlsEccCurve -Name x25519_mlkem768 -Position 0 -ErrorAction Stop
+          $local = 'HKLM:\SYSTEM\CurrentControlSet\Control\Cryptography\Configuration\Local\SSL\00010002'
+          "Local list: $((Get-ItemProperty $local).EccCurves -join ', ')"
+          $policy = 'HKLM:\SOFTWARE\Policies\Microsoft\Cryptography\Configuration\SSL\00010002'
+          $current = if (Test-Path $policy) { (Get-ItemProperty $policy -ErrorAction SilentlyContinue).EccCurves } else { $null }
+          if ($current) {
+            $order = @('x25519_mlkem768') + @($current | Where-Object { $_ -ne 'x25519_mlkem768' })
+            New-ItemProperty -Path $policy -Name EccCurves -PropertyType MultiString -Value $order -Force | Out-Null
+            "Policy list: $($order -join ', ')"
+          } else {
+            "Policy list: none"
+          }
+          $after = Get-Curves
           "Get-TlsEccCurve (after): $($after -join ', ')"
           if ($after[0] -ne 'x25519_mlkem768') { throw "x25519_mlkem768 is not at position 0: $($after -join ', ')" }
 
