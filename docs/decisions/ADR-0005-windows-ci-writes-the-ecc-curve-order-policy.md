@@ -22,7 +22,7 @@ The CI job has to prove the Windows half of the recipe and fail when the hybrid 
 
 | | The cmdlet, then the policy value | `Enable-TlsEccCurve` alone | The policy value alone | Remove the policy, then the cmdlet | Prove by hand |
 | --- | --- | --- | --- | --- | --- |
-| Works on the runner | Yes (spike and #12's CI, image `20261129.326.1`) | No | Not established | Untested | Not CI |
+| Works on the runner | Yes (spike and #12's CI, images `20261129.326.1` and `20261207.335`) | No | Not established | Untested | Not CI |
 | What it touches | Both lists; the policy one as a GPO would | The local list | The policy list | Deletes the image's policy | Nothing |
 | Matches the README | The main path plus its "a policy is in force" branch | The main path | Neither | Neither | – |
 | Fails loudly when wrong | Yes, with the `Get-TlsEccCurve` assertion | Silently does nothing | Yes, with the assertion | Yes, with the assertion | – |
