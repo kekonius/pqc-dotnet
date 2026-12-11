@@ -1,5 +1,27 @@
 namespace PqcDoctor;
 
+/// <summary>The executables that write a capability record, by the name each report carries.</summary>
+public static class ToolName
+{
+    /// <summary>pqc-doctor: the stable probes.</summary>
+    public const string Stable = "pqc-doctor";
+
+    /// <summary>The experimental-probes executable, which opts in to SYSLIB5006.</summary>
+    public const string Experimental = "pqc-doctor-experimental";
+}
+
+/// <summary>
+/// The capabilities probed, by the .NET type each one asks. Plain strings, so that pqc-doctor can
+/// name the experimental types without compiling against them.
+/// </summary>
+public static class CapabilityName
+{
+    public const string MLKem = "MLKem";
+    public const string MLDsa = "MLDsa";
+    public const string SlhDsa = "SlhDsa";
+    public const string CompositeMLDsa = "CompositeMLDsa";
+}
+
 /// <summary>The result of one capability probe.</summary>
 /// <param name="Name">The .NET type the probe asks about, such as MLKem.</param>
 /// <param name="IsSupported">The type's own <c>IsSupported</c> answer on this machine.</param>

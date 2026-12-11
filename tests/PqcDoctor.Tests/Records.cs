@@ -13,15 +13,17 @@ internal static class Records
 
     public static readonly Host OldWindows = new(HostOs.Windows, "Microsoft Windows 10.0.22631", "10.0.22631.4317", OpenSsl: null);
 
+    public static readonly Host WindowsServer2025 =
+        new(HostOs.Windows, "Microsoft Windows 10.0.26100", "10.0.26100.7171", OpenSsl: null);
+
     public static readonly Host MacOS = new(HostOs.MacOS, "Darwin 25.1.0", "25.1.0", OpenSsl: null);
 
     public static CapabilityRecord AlpineWithoutMLDsa() =>
-        Alpine.Record("pqc-doctor", [("MLKem", true), ("MLDsa", false)]);
+        Alpine.Record(ToolName.Stable, [("MLKem", true), ("MLDsa", false)]);
 
     public static CapabilityRecord FullySupported() =>
-        new Host(HostOs.Windows, "Microsoft Windows 10.0.26100", "10.0.26100.7171", OpenSsl: null)
-            .Record("pqc-doctor", [("MLKem", true), ("MLDsa", true)]);
+        WindowsServer2025.Record(ToolName.Stable, [("MLKem", true), ("MLDsa", true)]);
 
     public static CapabilityRecord NothingSupportedOn(Host host) =>
-        host.Record("pqc-doctor", [("MLKem", false), ("MLDsa", false)]);
+        host.Record(ToolName.Stable, [("MLKem", false), ("MLDsa", false)]);
 }

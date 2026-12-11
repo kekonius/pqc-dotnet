@@ -46,8 +46,13 @@ public sealed record Host(HostOs Os, string OsDescription, string OsBuild, OpenS
             "upgrade OpenSSL, or run in an image that carries 3.5 such as mcr.microsoft.com/dotnet/sdk:10.0-alpine",
         HostOs.Linux when OpenSsl is { } openSsl => $"{openSsl} does not provide it",
         HostOs.Linux => "the OpenSSL version could not be read",
-        HostOs.Windows when capability == "SlhDsa" =>
+        HostOs.Windows when capability == CapabilityName.SlhDsa =>
             "the default Windows CNG provider does not implement SLH-DSA",
+        // No source read for this repo says which Windows builds support composite ML-DSA, so
+        // the reason says only that: the ML-KEM and ML-DSA update notes do not cover it.
+        HostOs.Windows when capability == CapabilityName.CompositeMLDsa =>
+            $"Windows build {OsBuild} does not provide composite ML-DSA, an experimental type in .NET 10; " +
+            "no source this tool relies on says which Windows builds do",
         HostOs.Windows =>
             $"Windows build {OsBuild} does not provide it; ML-KEM and ML-DSA need Windows 11 24H2 or 25H2, " +
             "or Windows Server 2025, with the November 2025 update (KB5068861) or later",

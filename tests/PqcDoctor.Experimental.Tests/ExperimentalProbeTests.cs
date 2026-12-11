@@ -1,15 +1,11 @@
 using PqcDoctor;
 using PqcDoctor.Experimental;
+using PqcDoctor.Tests;
 
 namespace PqcDoctor.Experimental.Tests;
 
 public sealed class ExperimentalProbeTests : IDisposable
 {
-    private static readonly Host Alpine = new(HostOs.Linux, "Alpine Linux v3.24", "6.8.0.1", OpenSslVersion.Parse("OpenSSL 3.5.10"));
-
-    private static readonly Host WindowsServer2025 =
-        new(HostOs.Windows, "Microsoft Windows 10.0.26100", "10.0.26100.7171", OpenSsl: null);
-
     private readonly StringWriter _output = new();
     private readonly StringWriter _error = new();
 
@@ -22,7 +18,7 @@ public sealed class ExperimentalProbeTests : IDisposable
     [Fact]
     public void The_experimental_executable_probes_SlhDsa_and_CompositeMLDsa()
     {
-        CapabilityRecord record = ExperimentalProbes.Record(Alpine);
+        CapabilityRecord record = ExperimentalProbes.Record(Records.Alpine);
 
         record.Tool.Should().Be("pqc-doctor-experimental");
         record.Capabilities.Select(c => c.Name).Should().Equal("SlhDsa", "CompositeMLDsa");
@@ -31,7 +27,7 @@ public sealed class ExperimentalProbeTests : IDisposable
     [Fact]
     public void Require_exits_non_zero_when_a_named_experimental_capability_is_missing()
     {
-        CapabilityRecord record = WindowsServer2025.Record("pqc-doctor-experimental",
+        CapabilityRecord record = Records.WindowsServer2025.Record(ToolName.Experimental,
             [("SlhDsa", false), ("CompositeMLDsa", true)]);
 
         int exitCode = DoctorCli.Run(["--require", "SlhDsa,CompositeMLDsa"], record, _output, _error);
@@ -43,7 +39,7 @@ public sealed class ExperimentalProbeTests : IDisposable
     [Fact]
     public void Require_exits_zero_when_every_named_experimental_capability_is_supported()
     {
-        CapabilityRecord record = Alpine.Record("pqc-doctor-experimental", [("SlhDsa", true), ("CompositeMLDsa", true)]);
+        CapabilityRecord record = Records.Alpine.Record(ToolName.Experimental, [("SlhDsa", true), ("CompositeMLDsa", true)]);
 
         int exitCode = DoctorCli.Run(["--require", "SlhDsa,CompositeMLDsa"], record, _output, _error);
 
@@ -53,10 +49,20 @@ public sealed class ExperimentalProbeTests : IDisposable
     [Fact]
     public void Missing_SLH_DSA_on_Windows_is_blamed_on_CNG_not_on_the_build()
     {
-        CapabilityRecord record = WindowsServer2025.Record("pqc-doctor-experimental",
+        CapabilityRecord record = Records.WindowsServer2025.Record(ToolName.Experimental,
             [("SlhDsa", false), ("CompositeMLDsa", true)]);
 
         record.Capabilities[0].Reason.Should().Contain("CNG provider does not implement SLH-DSA")
             .And.NotContain("November 2025");
+    }
+
+    [Fact]
+    public void Missing_composite_ML_DSA_on_Windows_is_not_blamed_on_the_ML_KEM_and_ML_DSA_update()
+    {
+        CapabilityRecord record = Records.WindowsServer2025.Record(ToolName.Experimental,
+            [("SlhDsa", true), ("CompositeMLDsa", false)]);
+
+        record.Capabilities[1].Reason.Should().Contain("10.0.26100.7171").And.Contain("composite ML-DSA")
+            .And.NotContain("KB5068861").And.NotContain("ML-KEM");
     }
 }

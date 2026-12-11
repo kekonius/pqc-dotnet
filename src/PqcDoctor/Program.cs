@@ -1,10 +1,10 @@
 using System.Security.Cryptography;
 using PqcDoctor;
 
-CapabilityRecord record = ThisMachine.Host().Record("pqc-doctor",
+CapabilityRecord record = ThisMachine.Host().Record(ToolName.Stable,
 [
-    (nameof(MLKem), MLKem.IsSupported),
-    (nameof(MLDsa), MLDsa.IsSupported),
+    (CapabilityName.MLKem, MLKem.IsSupported),
+    (CapabilityName.MLDsa, MLDsa.IsSupported),
 ]);
 
 return DoctorCli.Run(args, record, Console.Out, Console.Error);

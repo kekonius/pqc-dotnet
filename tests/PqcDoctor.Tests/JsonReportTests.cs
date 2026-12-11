@@ -32,9 +32,12 @@ public class JsonReportTests
 
         string json = ReportRenderer.RenderJson(record);
 
-        string[] textValues = ReportRenderer.RenderText(record).Split('\n').Skip(1)
-            .Where(line => line.Length > 17 && !line.StartsWith("CVE-", StringComparison.Ordinal))
-            .Select(line => line[17..].Replace("not supported: ", "", StringComparison.Ordinal))
+        string[] lines = ReportRenderer.RenderText(record).Split('\n');
+        // Values start in one column; the OS line shows where.
+        int valueColumn = lines.Single(line => line.StartsWith("OS:", StringComparison.Ordinal)).IndexOf(record.OsDescription, StringComparison.Ordinal);
+        string[] textValues = lines.Skip(1)
+            .Where(line => line.Length > valueColumn && !line.StartsWith("CVE-", StringComparison.Ordinal))
+            .Select(line => line[valueColumn..].Replace("not supported: ", "", StringComparison.Ordinal))
             .Where(value => value != "supported")
             .ToArray();
         textValues.Should().NotBeEmpty();

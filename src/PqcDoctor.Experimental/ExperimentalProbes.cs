@@ -5,16 +5,14 @@ namespace PqcDoctor.Experimental;
 /// <summary>The probes pqc-doctor leaves out because their types are experimental in .NET 10.</summary>
 public static class ExperimentalProbes
 {
-    public const string Tool = "pqc-doctor-experimental";
-
     public static CapabilityRecord Record(Host host)
     {
         ArgumentNullException.ThrowIfNull(host);
 
-        return host.Record(Tool,
+        return host.Record(ToolName.Experimental,
         [
-            (nameof(SlhDsa), SlhDsa.IsSupported),
-            (nameof(CompositeMLDsa), CompositeMLDsa.IsSupported),
+            (CapabilityName.SlhDsa, SlhDsa.IsSupported),
+            (CapabilityName.CompositeMLDsa, CompositeMLDsa.IsSupported),
         ]);
     }
 }
