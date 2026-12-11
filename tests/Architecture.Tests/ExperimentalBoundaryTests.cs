@@ -10,7 +10,7 @@ namespace Architecture.Tests;
 /// </summary>
 public class ExperimentalBoundaryTests
 {
-    // A new opt-in is added here on purpose, in review, with its README's "Experimental API" notice.
+    // A new opt-in is added here on purpose, in review; the test below checks its README's "Experimental API" notice.
     private static readonly string[] ProjectsAllowedToOptIn =
         ["src/PqcDoctor.Experimental/PqcDoctor.Experimental.csproj"];
 
@@ -63,6 +63,21 @@ public class ExperimentalBoundaryTests
         string comment = noWarn.NodesBeforeSelf().OfType<XComment>().Last().Value;
 
         comment.Should().Contain("SlhDsa.IsSupported").And.Contain("CompositeMLDsa.IsSupported");
+    }
+
+    [Fact]
+    public void Every_project_that_opts_in_has_a_README_with_an_Experimental_API_notice()
+    {
+        IEnumerable<string> withoutNotice = Repo.Files(Repo.Root, "*.csproj")
+            .Where(OptsIn)
+            .Where(project =>
+            {
+                string readme = System.IO.Path.Combine(System.IO.Path.GetDirectoryName(project)!, "README.md");
+                return !File.Exists(readme) || !File.ReadAllText(readme).Contains("Experimental API", StringComparison.Ordinal);
+            })
+            .Select(Repo.Relative);
+
+        withoutNotice.Should().BeEmpty("a project that opts in to SYSLIB5006 says so in a README beside it");
     }
 
     // Text inside an element (NoWarn, WarningsNotAsErrors and the like), not a comment that mentions it.

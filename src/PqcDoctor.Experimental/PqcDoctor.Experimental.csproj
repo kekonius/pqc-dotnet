@@ -2,7 +2,8 @@
   <!--
     The experimental-probes sibling of pqc-doctor. It shares pqc-doctor's record, renderers and
     command line by compiling the same files (linked below), not by a ProjectReference: no project
-    under src/ references another, and pqc-doctor itself stays stable API only.
+    under src/ references another, and pqc-doctor itself stays stable API only
+    (docs/decisions/ADR-0007-pqc-doctor-is-two-executables-sharing-linked-source.md).
   -->
   <PropertyGroup>
     <OutputType>Exe</OutputType>
