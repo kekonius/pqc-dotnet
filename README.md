@@ -28,6 +28,32 @@ Two tools sit beside the recipes. They protect nothing themselves:
 - **Windows**: Windows 11 24H2 or later, or Windows Server 2025, patched to November 2025 or later ([research](docs/research/windows-pqc-requirements.md)). Post-quantum key exchange in TLS is a separate, machine-wide Schannel setting that ships switched off ([research](docs/research/windows-schannel-hybrid-tls.md)).
 - **macOS**: .NET 10 has no post-quantum cryptography on macOS. `IsSupported` is false, and installing a newer OpenSSL with Homebrew does not change that, because .NET on macOS does not use OpenSSL ([research](docs/research/macos-pqc-dotnet10.md)). Run everything in the Alpine container instead.
 
+### What is proven where
+
+CI runs every test with `PQC_REQUIRED=1` on two runners, and the `main` branch requires both:
+
+- **Linux:** the `sdk:10.0-alpine` image (Alpine 3.24, OpenSSL 3.5.10) on GitHub's `ubuntu-24.04` runner.
+- **Windows:** GitHub's `windows-2025` runner (Windows Server 2025, build 26100, Windows CNG).
+
+The list of CI exceptions in [`docs/agents/issue-tracker.md`](docs/agents/issue-tracker.md#ci-exceptions) is empty. The table matches the [run on `main` at `ef68900`](https://github.com/kekonius/pqc-dotnet/actions/runs/48722164724): 535 of 535 tests passed on Linux, and 533 passed with 2 skipped on Windows.
+
+| | Linux (Alpine, OpenSSL 3.5) | Windows Server 2025 |
+| - | - | - |
+| [Hybrid TLS](src/HybridTls/README.md) | CI: the default and the PQC-pinned profile | CI: Schannel with `x25519_mlkem768` first in the curve list. The PQC-pinned profile is an OpenSSL file with no Schannel counterpart: its 2 tests are about Linux only, and they skip here ([ADR-0006](docs/decisions/ADR-0006-os-scoped-skips-survive-pqc-required.md)) |
+| [Hybrid key wrapping](src/KeyWrapping/README.md) | CI | CI |
+| [ML-DSA-signed JWTs](src/MlDsaJwt/README.md) | CI | CI |
+| [Crypto agility](src/CryptoAgility/README.md) | CI | CI |
+| [`pqc-doctor`](src/PqcDoctor/README.md) | CI, with `--require MLKem,MLDsa` | CI, with `--require MLKem,MLDsa` |
+| [`pqc-doctor-experimental`](src/PqcDoctor.Experimental/README.md) | CI, with `--require SlhDsa,CompositeMLDsa` | CI, as a report only: CNG has no SLH-DSA, and composite ML-DSA reports supported |
+
+Done by hand: the benchmarks, on one Linux laptop in the Alpine container. Each recipe's `RESULTS.md` under `benchmarks/` records the machine, OS, crypto library and .NET version.
+
+Not verified yet:
+
+- Windows 11 24H2 or 25H2. CI's Windows is Server 2025.
+- The Docker route on a macOS host.
+- Benchmarks on Windows.
+
 To see what your machine supports:
 
 ```sh
