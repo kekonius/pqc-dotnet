@@ -6,6 +6,7 @@
   https://github.com/kekonius/pqc-dotnet/actions/runs/48702291419 (PR #30, commit `f20ed49`, 2026-12-11T02:58:38Z). The files quoted below are from its `schannel-spike` artifact. Two earlier runs on the same PR had probes that failed for workflow reasons, since fixed: Kestrel ran in a step of its own, and the step took s_client's exit code as its own. Their records still count for the curve configuration:
   - https://github.com/kekonius/pqc-dotnet/actions/runs/48701408371 ran on the newer image `20261207.335.1`, with the same OS build and update list. `Get-TlsEccCurve` showed `NistP384, NistP256` both before and after `Enable-TlsEccCurve`.
   - https://github.com/kekonius/pqc-dotnet/actions/runs/48701905903 ran on `20261129.326.1` and recorded the same policy and local lists as below.
+  - https://github.com/kekonius/pqc-dotnet/actions/runs/48703115138, on the final workflow (commit `945e340`) and image `20261129.326.1`, reproduced the outcome: the cmdlet route failed and the policy route negotiated `X25519MLKEM768`.
 
 ## Runner
 
