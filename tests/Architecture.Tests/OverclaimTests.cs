@@ -2,7 +2,9 @@ namespace Architecture.Tests;
 
 /// <summary>
 /// No overclaiming: no README, SECURITY.md or CONTRIBUTING.md calls the code production-ready,
-/// audited, quantum-proof or FIPS-validated (docs/agents/invariants.md, "Overclaim").
+/// audited, quantum-proof or FIPS-validated. This is the documents half of the "Overclaim"
+/// invariant in docs/agents/invariants.md; code comments and benchmark figures are left to review.
+/// A negation ("has not been audited") is caught too, on purpose: the repo's word is "unaudited".
 /// </summary>
 public class OverclaimTests
 {
@@ -14,6 +16,7 @@ public class OverclaimTests
     [InlineData("ML-KEM here is FIPS-validated.")]
     [InlineData("ML-KEM here is FIPS validated.")]
     [InlineData("PRODUCTION-READY")]
+    [InlineData("The code has not been audited.")]
     public void Every_overclaim_is_caught(string paragraph)
     {
         ReadmeRules.Overclaims(paragraph).Should().ContainSingle();

@@ -13,9 +13,9 @@ This code is educational and unaudited. Read it, test it and own it before you r
 | [Hybrid TLS on Kestrel](src/HybridTls/README.md) | Traffic recorded today and decrypted later by a quantum computer: Kestrel negotiates X25519MLKEM768 as its TLS 1.3 key exchange, with no change to application code. |
 | [Hybrid key wrapping](src/KeyWrapping/README.md) | A data key wrapped today and opened later: ECDH on P-256 beside ML-KEM-768, so the wrapped key holds as long as either holds, with tampering and algorithm downgrades refused. |
 | [ML-DSA-signed JWTs](src/MlDsaJwt/README.md) | Tokens forged once ES256 and RS256 can be broken: tokens signed and validated with ML-DSA-65, with the algorithm pinned by the validator. PQC-only, by [ADR-0004](docs/decisions/ADR-0004-jwt-recipe-is-pqc-only.md). |
-| [Crypto agility](src/CryptoAgility/README.md) | Data stored today and decrypted later, from the moment you rotate, and silent downgrades: every envelope carries its algorithm id, so a system rotates from classical to hybrid to PQC-only without a format change, and a read refuses any id off its allow-list. |
+| [Crypto agility](src/CryptoAgility/README.md) | Data stored today and decrypted later, from the moment you rotate to the hybrid. Every envelope carries its algorithm id, so a system rotates from classical to hybrid to PQC-only without a format change. A read refuses any id off its allow-list, so nothing downgrades silently. |
 
-Two tools sit beside the recipes. They protect nothing themselves:
+Two tools sit beside the recipes. They protect nothing themselves, and they are two executables so that `pqc-doctor` stays stable API only ([ADR-0007](docs/decisions/ADR-0007-pqc-doctor-is-two-executables-sharing-linked-source.md)):
 
 - [`pqc-doctor`](src/PqcDoctor/README.md) reports which post-quantum types the machine supports, and why a missing one is missing.
 - [`pqc-doctor-experimental`](src/PqcDoctor.Experimental/README.md) probes the types .NET 10 still marks experimental (SLH-DSA, composite ML-DSA).
@@ -32,8 +32,8 @@ Two tools sit beside the recipes. They protect nothing themselves:
 
 CI runs every test with `PQC_REQUIRED=1` on two runners, and the `main` branch requires both:
 
-- **Linux:** the `sdk:10.0-alpine` image (Alpine 3.24, OpenSSL 3.5.10) on GitHub's `ubuntu-24.04` runner.
-- **Windows:** GitHub's `windows-2025` runner (Windows Server 2025, build 26100, Windows CNG).
+- **Linux**: the `sdk:10.0-alpine` image on GitHub's `ubuntu-24.04` runner. At the run below it was Alpine 3.24 with OpenSSL 3.5.10; the tag moves, and `pqc-doctor` reports what it carries now ([research](docs/research/openssl-conf-hybrid-tls-alpine.md)).
+- **Windows**: GitHub's `windows-2025` runner, Windows Server 2025 build 26100, where .NET uses Windows CNG ([research](docs/research/windows-runner-pqc.md)).
 
 The list of CI exceptions in [`docs/agents/issue-tracker.md`](docs/agents/issue-tracker.md#ci-exceptions) is empty. The table matches the [run on `main` at `ef68900`](https://github.com/kekonius/pqc-dotnet/actions/runs/48722164724): 535 of 535 tests passed on Linux, and 533 passed with 2 skipped on Windows.
 
@@ -44,7 +44,7 @@ The list of CI exceptions in [`docs/agents/issue-tracker.md`](docs/agents/issue-
 | [ML-DSA-signed JWTs](src/MlDsaJwt/README.md) | CI | CI |
 | [Crypto agility](src/CryptoAgility/README.md) | CI | CI |
 | [`pqc-doctor`](src/PqcDoctor/README.md) | CI, with `--require MLKem,MLDsa` | CI, with `--require MLKem,MLDsa` |
-| [`pqc-doctor-experimental`](src/PqcDoctor.Experimental/README.md) | CI, with `--require SlhDsa,CompositeMLDsa` | CI, as a report only: CNG has no SLH-DSA, and composite ML-DSA reports supported |
+| [`pqc-doctor-experimental`](src/PqcDoctor.Experimental/README.md) | CI, with `--require SlhDsa,CompositeMLDsa` | CI, as a report only, because the default CNG provider does not implement SLH-DSA ([research](docs/research/pqc-doctor-reasons.md)) |
 
 Done by hand: the benchmarks, on one Linux laptop in the Alpine container. Each recipe's `RESULTS.md` under `benchmarks/` records the machine, OS, crypto library and .NET version.
 
