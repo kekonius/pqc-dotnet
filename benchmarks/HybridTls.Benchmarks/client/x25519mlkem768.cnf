@@ -1,0 +1,12 @@
+# Benchmark client: offers X25519MLKEM768 alone, so the server's default profile negotiates exactly that.
+
+openssl_conf = openssl_init
+
+[openssl_init]
+ssl_conf = ssl_configuration
+
+[ssl_configuration]
+system_default = tls_system_default
+
+[tls_system_default]
+Groups = X25519MLKEM768

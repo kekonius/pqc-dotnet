@@ -1,0 +1,19 @@
+# Hybrid TLS, default profile: name this file in OPENSSL_CONF before the process starts.
+#
+# It replaces the system openssl.cnf for that process rather than extending it, so carry over
+# anything else your system file sets (providers, FIPS).
+#
+# Groups: X25519MLKEM768 first, X25519 as the classical fallback for clients that do not offer
+# the hybrid. The list is written out in full: a list built with DEFAULT can select an
+# unexpected group on OpenSSL 3.5.0 to 3.5.5 (CVE-2026-2673, fixed in 3.5.6).
+
+openssl_conf = openssl_init
+
+[openssl_init]
+ssl_conf = ssl_configuration
+
+[ssl_configuration]
+system_default = tls_system_default
+
+[tls_system_default]
+Groups = X25519MLKEM768:X25519

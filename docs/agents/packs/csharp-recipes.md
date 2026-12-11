@@ -7,7 +7,7 @@
 - **Tests**: xUnit v3 with AwesomeAssertions. A PQC test opens with the platform gate (`Pqc.RequireMLKem()`), which skips with a reason, or fails when `PQC_REQUIRED=1`. Encapsulation and signing are randomized, so they are tested by round trip; known-answer vectors cover the deterministic directions (seed to public key, decapsulation, verification).
 - **Test doubles**: none for cryptography: tests run the real primitives. A hand-written fake only for a stateful port (an in-memory key store). Time comes through `TimeProvider`, faked with `FakeTimeProvider`.
 - **Integration**: a TLS recipe runs in a container and is probed from outside with `openssl s_client -groups <group>`, because .NET cannot report the negotiated group. HTTP recipes go through `WebApplicationFactory`.
-- **Verify**: `dotnet build -warnaserror`, `dotnet format --verify-no-changes`, then the tests with PQC required. Linux and macOS: `docker run --rm -e PQC_REQUIRED=1 -v "$PWD":/repo -w /repo mcr.microsoft.com/dotnet/sdk:10.0-alpine dotnet test`. Windows: `$env:PQC_REQUIRED = '1'; dotnet test`.
+- **Verify**: `dotnet build -warnaserror`, `dotnet format --verify-no-changes`, then the tests with PQC required. Linux and macOS: `docker run --rm -e PQC_REQUIRED=1 -v "$PWD":/repo -w /repo mcr.microsoft.com/dotnet/sdk:10.0-alpine sh -c 'apk add --no-cache openssl && dotnet test'` (the hybrid TLS tests probe with the `openssl` CLI, which the image lacks). Windows: `$env:PQC_REQUIRED = '1'; dotnet test`.
 
 ## House opinions
 
