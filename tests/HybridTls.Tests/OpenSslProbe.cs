@@ -28,7 +28,12 @@ internal static partial class OpenSslProbe
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
         await openssl.WaitForExitAsync(timeout.Token);
 
-        return new ProbeResult(openssl.ExitCode, await stdout + await stderr);
+        var result = new ProbeResult(openssl.ExitCode, await stdout + await stderr);
+        // One line per probe in the test output, so a CI log shows which group was negotiated.
+        // Not the whole transcript: s_client also prints the session's resumption secret.
+        TestContext.Current.TestOutputHelper?.WriteLine(
+            $"openssl s_client -tls1_3 -groups {group}: exit code {result.ExitCode}, negotiated {result.NegotiatedGroup ?? "nothing"}");
+        return result;
     }
 }
 
@@ -41,7 +46,8 @@ internal sealed partial record ProbeResult(int ExitCode, string Output)
     /// <summary>
     /// The key-exchange group of a completed handshake. OpenSSL 3.5 prints
     /// "Negotiated TLS1.3 group: X25519MLKEM768" for a hybrid group and
-    /// "Peer Temp Key: X25519, 253 bits" for a classical one.
+    /// "Peer Temp Key: X25519, 253 bits" for a classical one; for a NIST curve the key line reads
+    /// "Peer Temp Key: ECDH, prime256v1, 256 bits", and the curve name is reported.
     /// </summary>
     public string? NegotiatedGroup
     {
@@ -57,6 +63,6 @@ internal sealed partial record ProbeResult(int ExitCode, string Output)
         }
     }
 
-    [GeneratedRegex(@"Negotiated TLS1\.3 group: (?<hybrid>\S+)|Peer Temp Key: (?<classical>[^,\s]+),")]
+    [GeneratedRegex(@"Negotiated TLS1\.3 group: (?<hybrid>\S+)|Peer Temp Key: (?:ECDH, )?(?<classical>[^,\s]+),")]
     private static partial Regex Group();
 }

@@ -7,9 +7,8 @@
 // When the environment variable PQC_REQUIRED is "1", the same case fails the test instead,
 // so a CI run cannot pass by skipping its PQC tests.
 //
-// RequireOpenSslProbe is the one gate that also skips by operating system: a test that drives
-// OpenSSL from outside the process is out of scope off Linux, PQC_REQUIRED or not, and says so
-// with the caller's reason, which names where the other platforms are proven.
+// RequireTlsProbe also checks what a TLS probe needs beyond the crypto library: the openssl
+// command-line tool, and on Windows Schannel's machine-wide curve list with the hybrid first.
 
 using System.ComponentModel;
 using System.Diagnostics;
@@ -23,6 +22,8 @@ public static class Pqc
 {
     public const string RequiredVariable = "PQC_REQUIRED";
 
+    private const string SchannelHybridGroup = "x25519_mlkem768";
+
     /// <summary>Opens a test that needs ML-KEM.</summary>
     public static void RequireMLKem() => Require(nameof(MLKem), MLKem.IsSupported);
 
@@ -30,21 +31,20 @@ public static class Pqc
     public static void RequireMLDsa() => Require(nameof(MLDsa), MLDsa.IsSupported);
 
     /// <summary>
-    /// Opens a test that probes a server on this host's OpenSSL with the <c>openssl</c>
-    /// command-line tool (<c>s_client</c>). It needs Linux, ML-KEM in the library, and the tool
-    /// at 3.5 or newer on PATH. Off Linux the test skips with <paramref name="offLinuxReason"/>,
-    /// even when PQC_REQUIRED is "1": that is the test's scope, not a missing capability.
+    /// Opens a test that probes this host's TLS server with the <c>openssl</c> command-line
+    /// tool (<c>s_client</c>). It needs ML-KEM in the crypto library and the tool at 3.5 or
+    /// newer on PATH. On Windows it also needs <c>x25519_mlkem768</c> first in Schannel's curve
+    /// list, as <c>Get-TlsEccCurve</c> reports it: that setting is machine-wide, outside .NET.
     /// </summary>
-    public static void RequireOpenSslProbe(string offLinuxReason)
+    public static void RequireTlsProbe()
     {
         string? pqcRequired = Environment.GetEnvironmentVariable(RequiredVariable);
-        bool isLinux = OperatingSystem.IsLinux();
-        if (isLinux)
+        Require(nameof(MLKem), MLKem.IsSupported, pqcRequired);
+        RequireOpenSslCli(OpenSslCliVersion(), pqcRequired);
+        if (OperatingSystem.IsWindows())
         {
-            Require(nameof(MLKem), MLKem.IsSupported, pqcRequired);
+            RequireSchannelHybridFirst(SchannelEccCurves(), pqcRequired);
         }
-
-        RequireOpenSslCli(isLinux, isLinux ? OpenSslCliVersion() : null, offLinuxReason, pqcRequired);
     }
 
     private static void Require(string capability, bool isSupported) =>
@@ -56,19 +56,20 @@ public static class Pqc
             $"{capability} is not supported by this host's crypto library ({RuntimeInformation.OSDescription}).",
             pqcRequired);
 
-    internal static void RequireOpenSslCli(bool isLinux, string? cliVersion, string offLinuxReason, string? pqcRequired)
-    {
-        if (!isLinux)
-        {
-            Assert.Skip($"Linux only: {offLinuxReason} ({RuntimeInformation.OSDescription}).");
-        }
-
+    internal static void RequireOpenSslCli(string? cliVersion, string? pqcRequired) =>
         Require(
             IsOpenSsl35OrNewer(cliVersion),
             $"The openssl command-line tool, OpenSSL 3.5 or newer, is not on PATH (found: {cliVersion ?? "none"}). " +
-                "In the Alpine image: apk add --no-cache openssl.",
+                "In the Alpine image: apk add --no-cache openssl. On Windows: choco install openssl, then put its bin folder on PATH.",
             pqcRequired);
-    }
+
+    internal static void RequireSchannelHybridFirst(IReadOnlyList<string>? eccCurves, string? pqcRequired) =>
+        Require(
+            eccCurves is [var first, ..] && string.Equals(first, SchannelHybridGroup, StringComparison.OrdinalIgnoreCase),
+            $"Schannel does not put {SchannelHybridGroup} first (Get-TlsEccCurve: {(eccCurves is null ? "none" : string.Join(", ", eccCurves))}). " +
+                $"As administrator: Enable-TlsEccCurve -Name {SchannelHybridGroup} -Position 0, or, where an ECC Curve Order " +
+                "policy is set, put it first in that policy (src/HybridTls/README.md).",
+            pqcRequired);
 
     private static void Require(bool isSupported, string reason, string? pqcRequired)
     {
@@ -94,27 +95,37 @@ public static class Pqc
             && version >= new Version(3, 5);
     }
 
-    private static string? OpenSslCliVersion()
+    private static string? OpenSslCliVersion() => Run("openssl", "version")?.Trim();
+
+    // A tool's standard output, or null when it is not on PATH or exits with an error.
+    private static string? Run(string fileName, params string[] arguments)
     {
         try
         {
-            using Process? openssl = Process.Start(new ProcessStartInfo("openssl", "version")
+            using Process? process = Process.Start(new ProcessStartInfo(fileName, arguments)
             {
                 RedirectStandardOutput = true,
                 UseShellExecute = false,
             });
-            if (openssl is null)
+            if (process is null)
             {
                 return null;
             }
 
-            string output = openssl.StandardOutput.ReadToEnd().Trim();
-            openssl.WaitForExit();
-            return openssl.ExitCode == 0 ? output : null;
+            string output = process.StandardOutput.ReadToEnd();
+            process.WaitForExit();
+            return process.ExitCode == 0 ? output : null;
         }
         catch (Win32Exception)
         {
             return null; // not on PATH
         }
+    }
+
+    // Schannel's effective curve list, one name per line, through the cmdlet the README prints.
+    private static string[]? SchannelEccCurves()
+    {
+        string? output = Run("powershell.exe", "-NoProfile", "-NonInteractive", "-Command", "Get-TlsEccCurve");
+        return output?.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
     }
 }

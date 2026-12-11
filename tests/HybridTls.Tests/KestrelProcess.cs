@@ -7,8 +7,8 @@ using System.Text.RegularExpressions;
 namespace HybridTls.Tests;
 
 /// <summary>
-/// The recipe's Kestrel host, run as its own process the way a deployment runs it: OPENSSL_CONF
-/// names a profile, and the certificate and URL come from configuration. The certificate is a
+/// The recipe's Kestrel host, run as its own process the way a deployment runs it: on Linux
+/// OPENSSL_CONF names a profile, and the certificate and URL come from configuration. The certificate is a
 /// throwaway P-256 one, generated per server and deleted with it.
 /// </summary>
 internal sealed partial class KestrelProcess : IAsyncDisposable
@@ -27,7 +27,8 @@ internal sealed partial class KestrelProcess : IAsyncDisposable
 
     public int Port { get; }
 
-    public static async Task<KestrelProcess> StartAsync(string profile)
+    /// <param name="profile">The OPENSSL_CONF profile, or null to start without one (Windows, where Schannel reads none).</param>
+    public static async Task<KestrelProcess> StartAsync(string? profile)
     {
         string directory = Directory.CreateTempSubdirectory("hybrid-tls-").FullName;
         (string certPath, string keyPath) = WriteThrowawayCertificate(directory);
@@ -38,7 +39,12 @@ internal sealed partial class KestrelProcess : IAsyncDisposable
             RedirectStandardError = true,
             UseShellExecute = false,
         };
-        start.Environment["OPENSSL_CONF"] = Profile.PathOf(profile);
+        start.Environment.Remove("OPENSSL_CONF");
+        if (profile is not null)
+        {
+            start.Environment["OPENSSL_CONF"] = Profile.PathOf(profile);
+        }
+
         start.Environment["Kestrel__Certificates__Default__Path"] = certPath;
         start.Environment["Kestrel__Certificates__Default__KeyPath"] = keyPath;
         start.Environment["ASPNETCORE_ENVIRONMENT"] = "Production";
