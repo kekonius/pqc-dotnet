@@ -15,6 +15,7 @@ public sealed class MlDsaTokens
 {
     private readonly MlDsaTokenOptions options;
     private readonly TimeProvider time;
+    private readonly string alg;
     private readonly JsonWebTokenHandler handler = new();
 
     /// <param name="options">Issuer, audience, parameter set and lifetimes.</param>
@@ -24,6 +25,7 @@ public sealed class MlDsaTokens
         ArgumentNullException.ThrowIfNull(options);
         this.options = options;
         this.time = time ?? TimeProvider.System;
+        alg = JoseName(options.Algorithm);
     }
 
     /// <summary>Signs a compact JWT with <paramref name="signingKey"/>, naming <paramref name="keyId"/> in its header.</summary>
@@ -31,6 +33,7 @@ public sealed class MlDsaTokens
     public string Issue(MLDsa signingKey, string keyId, IReadOnlyDictionary<string, object>? claims = null)
     {
         ArgumentException.ThrowIfNullOrEmpty(keyId);
+        RequireConfiguredParameterSet(signingKey);
         // The key is disposable but borrows signingKey: disposing it leaves the caller's MLDsa alone.
         using var key = new MlDsaSecurityKey(signingKey) { KeyId = keyId };
 
@@ -43,7 +46,7 @@ public sealed class MlDsaTokens
             NotBefore = now,
             Expires = now + options.Lifetime,
             Claims = claims?.ToDictionary(),
-            SigningCredentials = new SigningCredentials(key, SecurityAlgorithms.MlDsa65),
+            SigningCredentials = new SigningCredentials(key, alg),
         });
     }
 
@@ -53,14 +56,34 @@ public sealed class MlDsaTokens
     /// </summary>
     public async Task<TokenValidationResult> ValidateAsync(string token, MLDsa verificationKey)
     {
+        RequireConfiguredParameterSet(verificationKey);
         using var key = new MlDsaSecurityKey(verificationKey);
         return await handler.ValidateTokenAsync(token, new TokenValidationParameters
         {
             ValidIssuer = options.Issuer,
             ValidAudience = options.Audience,
             IssuerSigningKey = key,
-            ValidAlgorithms = [SecurityAlgorithms.MlDsa65],
+            // The verifier's own alg, never the token's: a header naming another alg is refused.
+            ValidAlgorithms = [alg],
             ClockSkew = options.ClockSkew,
         }).ConfigureAwait(false);
+    }
+
+    // The JOSE alg for each parameter set, RFC 9964 Section 8.1.1.
+    private static string JoseName(MLDsaAlgorithm? algorithm) =>
+        algorithm == MLDsaAlgorithm.MLDsa44 ? SecurityAlgorithms.MlDsa44
+        : algorithm == MLDsaAlgorithm.MLDsa65 ? SecurityAlgorithms.MlDsa65
+        : algorithm == MLDsaAlgorithm.MLDsa87 ? SecurityAlgorithms.MlDsa87
+        : throw new ArgumentException($"No JOSE algorithm for ML-DSA parameter set '{algorithm?.Name}'.", nameof(algorithm));
+
+    private void RequireConfiguredParameterSet(MLDsa key)
+    {
+        ArgumentNullException.ThrowIfNull(key);
+        if (key.Algorithm != options.Algorithm)
+        {
+            throw new ArgumentException(
+                $"The key is {key.Algorithm.Name}, but these tokens are configured for {options.Algorithm.Name}.",
+                nameof(key));
+        }
     }
 }
