@@ -126,7 +126,8 @@ internal sealed partial class KestrelProcess : IAsyncDisposable
     }
 
     // The throwaway key goes to disk without ever becoming a string: DER and PEM live in arrays
-    // that are cleared once the file is written.
+    // that are cleared once the file is written. The StreamWriter's own buffers are not cleared;
+    // acceptable for a key generated per test run and deleted with its directory.
     private static void WritePrivateKeyPem(AsymmetricAlgorithm key, string path)
     {
         byte[] der = key.ExportPkcs8PrivateKey();
