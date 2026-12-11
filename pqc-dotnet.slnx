@@ -1,22 +1,27 @@
 <Solution>
   <Folder Name="/benchmarks/">
     <Project Path="benchmarks/CryptoAgility.Benchmarks/CryptoAgility.Benchmarks.csproj" />
+    <Project Path="benchmarks/HybridTls.Benchmarks/HybridTls.Benchmarks.csproj" />
     <Project Path="benchmarks/KeyWrapping.Benchmarks/KeyWrapping.Benchmarks.csproj" />
     <Project Path="benchmarks/MlDsaJwt.Benchmarks/MlDsaJwt.Benchmarks.csproj" />
   </Folder>
   <Folder Name="/src/">
     <Project Path="src/CryptoAgility/CryptoAgility.csproj" />
+    <Project Path="src/HybridTls/HybridTls.csproj" />
     <Project Path="src/KeyWrapping/KeyWrapping.csproj" />
     <Project Path="src/MlDsaJwt/MlDsaJwt.csproj" />
+    <Project Path="src/PqcDoctor.Experimental/PqcDoctor.Experimental.csproj" />
     <Project Path="src/PqcDoctor/PqcDoctor.csproj" />
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/Architecture.Tests/Architecture.Tests.csproj" />
     <Project Path="tests/CryptoAgility.Tests/CryptoAgility.Tests.csproj" />
+    <Project Path="tests/HybridTls.Tests/HybridTls.Tests.csproj" />
     <Project Path="tests/KeyWrapping.Tests/KeyWrapping.Tests.csproj" />
     <Project Path="tests/MlDsaJwt.Tests/MlDsaJwt.Tests.csproj" />
     <Project Path="tests/PlatformGate.Tests/PlatformGate.Tests.csproj" />
     <Project Path="tests/PlatformGate/PlatformGate.csproj" />
+    <Project Path="tests/PqcDoctor.Experimental.Tests/PqcDoctor.Experimental.Tests.csproj" />
     <Project Path="tests/PqcDoctor.Tests/PqcDoctor.Tests.csproj" />
   </Folder>
 </Solution>

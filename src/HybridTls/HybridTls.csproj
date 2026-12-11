@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+  <!--
+    Hybrid TLS on Kestrel (Linux). The application code names no TLS group: OpenSSL takes the
+    groups from the file that OPENSSL_CONF names (openssl/*.cnf), so the recipe's interface is
+    those files. Stable API only: this project never opts in to SYSLIB5006. No package.
+  -->
+  <PropertyGroup>
+    <RootNamespace>HybridTls</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- Copied beside the app so a deployment can point OPENSSL_CONF at them. -->
+    <None Include="openssl/*.cnf" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+</Project>

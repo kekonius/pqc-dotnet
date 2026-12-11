@@ -69,3 +69,7 @@ _Avoid_: Report (the rendered form only), diagnostics
 **Platform gate**:
 The call that opens every PQC test: it skips the test with a reason on an unsupported host, or fails it when `PQC_REQUIRED=1`.
 _Avoid_: Guard, skip check, IsSupported check
+
+**OS-scoped test**:
+A PQC test about one operating system's crypto library alone, such as an OpenSSL configuration file. Off that OS the platform gate skips it with a reason, and `PQC_REQUIRED=1` leaves the skip a skip: the one exception to that rule.
+_Avoid_: Platform-specific test, Linux-only test

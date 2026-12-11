@@ -13,6 +13,12 @@ internal static class Repo
     /// <summary>Every README.md in the checkout, outside build output and dot-folders.</summary>
     public static IEnumerable<string> Readmes() => Files(Root, "README.md");
 
+    /// <summary>The documents the claim scan reads: every README.md, plus the top-level guides that exist.</summary>
+    public static IEnumerable<string> ClaimDocuments() =>
+        Readmes().Concat(TopLevelGuides.Select(name => Path(name)).Where(File.Exists));
+
+    private static readonly string[] TopLevelGuides = ["SECURITY.md", "CONTRIBUTING.md"];
+
     /// <summary>Files under a directory that match a pattern, outside build output and dot-folders.</summary>
     public static IEnumerable<string> Files(string directory, string pattern) =>
         Directory

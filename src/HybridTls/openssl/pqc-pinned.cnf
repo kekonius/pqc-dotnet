@@ -1,0 +1,16 @@
+# Hybrid TLS, PQC-pinned profile: X25519MLKEM768 alone. A client that does not offer it is
+# refused with a handshake_failure alert. Use it where every client is known to offer the
+# hybrid group, and to prove that a deployment reads its OPENSSL_CONF file at all.
+#
+# Like hybrid.cnf, it replaces the system openssl.cnf for the process that names it.
+
+openssl_conf = openssl_init
+
+[openssl_init]
+ssl_conf = ssl_configuration
+
+[ssl_configuration]
+system_default = tls_system_default
+
+[tls_system_default]
+Groups = X25519MLKEM768

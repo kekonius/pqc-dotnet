@@ -10,7 +10,7 @@ Every PQC type has a static `IsSupported`, and the operating system's crypto lib
 - **Windows**: Windows 11 24H2 or later, or Windows Server 2025, patched to November 2025 or later. TLS key-exchange groups are a separate, machine-wide Schannel setting that ships switched off.
 - **macOS**: unsupported in .NET 10. Work through Docker.
 
-On an unsupported host the test suite skips its PQC tests and stays green, which proves nothing. A change counts as verified only after a run with `PQC_REQUIRED=1`, which turns every skip into a failure, on Linux and on Windows. The commands are the Verify row of `docs/agents/packs/csharp-recipes.md`.
+On an unsupported host the test suite skips its PQC tests and stays green, which proves nothing. A change counts as verified only after a run with `PQC_REQUIRED=1`, which turns every skip into a failure (the one exception, a test about one OS's crypto library skipping on the others, is ADR-0006), on Linux and on Windows. The commands are the Verify row of `docs/agents/packs/csharp-recipes.md`.
 
 ## Facts go stale here
 

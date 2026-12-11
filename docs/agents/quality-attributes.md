@@ -49,5 +49,5 @@ This repo's vital few quality attributes, highest importance first. `quality-att
 - **Artifact**: `pqc-doctor` and the experimental-probes executable
 - **Environment**: a host that is missing a capability
 - **Response**: it names each missing capability and why
-- **Response measure**: every unsupported capability has a non-empty reason; `--require` exits non-zero when any named capability is missing; the report shows the OpenSSL patch level and flags a version below 3.5.6
-- **Guarded by**: the capability record and renderer tests plus the `--require` exit-code test (`tests/PqcDoctor.Tests`); the reasons and the 3.5.6 flag are not yet guarded (#4)
+- **Response measure**: every unsupported capability has a non-empty reason; `--require` exits non-zero when any named capability is missing; the report shows the OpenSSL patch level and flags a version CVE-2026-2673 affects (3.5.0 to 3.5.5, and 3.6.0 to 3.6.1)
+- **Guarded by**: the reason, renderer, JSON, CVE-2026-2673 boundary and `--require` exit-code tests (`tests/PqcDoctor.Tests`), the `--require` test of the experimental executable (`tests/PqcDoctor.Experimental.Tests`), and the experimental-boundary test in `Architecture.Tests`; an unsupported capability cannot be recorded without a reason

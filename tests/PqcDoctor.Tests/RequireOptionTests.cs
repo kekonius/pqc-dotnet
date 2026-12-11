@@ -55,11 +55,30 @@ public sealed class RequireOptionTests : IDisposable
         _output.ToString().Should().Be(ReportRenderer.RenderText(Records.AlpineWithoutMLDsa()));
     }
 
+    [Fact]
+    public void Json_prints_the_JSON_report_and_still_honours_require()
+    {
+        int exitCode = DoctorCli.Run(["--json", "--require", "MLDsa"], Records.AlpineWithoutMLDsa(), _output, _error);
+
+        exitCode.Should().Be(1);
+        _output.ToString().Should().Be(ReportRenderer.RenderJson(Records.AlpineWithoutMLDsa()));
+    }
+
+    [Fact]
+    public void Require_may_come_before_json()
+    {
+        int exitCode = DoctorCli.Run(["--require", "MLKem", "--json"], Records.AlpineWithoutMLDsa(), _output, _error);
+
+        exitCode.Should().Be(0);
+        _output.ToString().Should().Be(ReportRenderer.RenderJson(Records.AlpineWithoutMLDsa()));
+    }
+
     [Theory]
     [InlineData("--require", "SlhDsa")]
     [InlineData("--require", "")]
     [InlineData("--require")]
-    [InlineData("--json")]
+    [InlineData("--yaml")]
+    [InlineData("--json", "--json")]
     public void An_unknown_capability_or_option_is_a_usage_error(params string[] args)
     {
         int exitCode = DoctorCli.Run(args, Records.FullySupported(), _output, _error);
