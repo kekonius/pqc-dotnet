@@ -114,7 +114,7 @@ jobs:
               "$out`nexit code: $code" | Out-File "$env:SPIKE_DIR\s_client-$Label-$group.txt"
               Write-Host "===== ${Label}: -groups $group (exit $code) ====="
               Write-Host $out
-              $results[$group] = ($code -eq 0 -and $out -match 'TLSv1\.3')
+              $results[$group] = ($code -eq 0 -and $out -match 'New, TLSv1\.3, Cipher is TLS_')
             }
             if (-not $results['P-256']) { throw 'the P-256 control failed: the endpoint is broken, not the group' }
             "HYBRID_$($Label.ToUpper())=$($results['X25519MLKEM768'])" >> $env:GITHUB_ENV
@@ -123,6 +123,9 @@ jobs:
             Stop-Process -Id $server.Id -Force -ErrorAction SilentlyContinue
             Get-Process -Name kestrel-probe -ErrorAction SilentlyContinue | Stop-Process -Force
           }
+          # A refused handshake is a result, not a step failure: the runner would otherwise
+          # exit the step with s_client's exit code.
+          $global:LASTEXITCODE = 0
           '@ | Out-File (Join-Path $env:RUNNER_TEMP 'probe.ps1')
 
       - name: "Attempt 1: Enable-TlsEccCurve"
