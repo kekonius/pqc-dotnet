@@ -11,6 +11,8 @@ namespace HybridTls.Benchmarks;
 /// The recipe's Kestrel host as its own process, with OPENSSL_CONF naming its default profile
 /// and a throwaway P-256 certificate, deleted with the server.
 /// </summary>
+// tests/HybridTls.Tests/KestrelProcess.cs starts the same host on purpose: benchmarks and tests
+// share no project, so each keeps its own copy.
 internal sealed partial class KestrelServer : IAsyncDisposable
 {
     private readonly Process _process;
@@ -41,7 +43,7 @@ internal sealed partial class KestrelServer : IAsyncDisposable
             certificateSha256 = certificate.GetCertHashString(HashAlgorithmName.SHA256);
         }
 
-        await File.WriteAllTextAsync(Path.Combine(directory, "key.pem"), key.ExportPkcs8PrivateKeyPem());
+        WritePrivateKeyPem(key, Path.Combine(directory, "key.pem"));
 
         var start = new ProcessStartInfo(DotnetHost(), [Path.Combine(AppContext.BaseDirectory, "HybridTls.dll"), "--urls", "https://127.0.0.1:0"])
         {
@@ -78,6 +80,25 @@ internal sealed partial class KestrelServer : IAsyncDisposable
         await _process.WaitForExitAsync();
         _process.Dispose();
         Directory.Delete(_directory, recursive: true);
+    }
+
+    // The throwaway key goes to disk without ever becoming a string: DER and PEM live in arrays
+    // that are cleared once the file is written.
+    private static void WritePrivateKeyPem(AsymmetricAlgorithm key, string path)
+    {
+        byte[] der = key.ExportPkcs8PrivateKey();
+        char[] pem = [];
+        try
+        {
+            pem = PemEncoding.Write("PRIVATE KEY", der);
+            using var writer = new StreamWriter(path);
+            writer.Write(pem);
+        }
+        finally
+        {
+            CryptographicOperations.ZeroMemory(der);
+            Array.Clear(pem);
+        }
     }
 
     /// <summary>The dotnet host running this process: &lt;root&gt;/shared/Microsoft.NETCore.App/&lt;version&gt;/ to &lt;root&gt;/dotnet.</summary>

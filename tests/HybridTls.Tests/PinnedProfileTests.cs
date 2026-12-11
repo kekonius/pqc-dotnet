@@ -22,8 +22,8 @@ public class PinnedProfileTests
 
         ProbeResult probe = await OpenSslProbe.RunAsync(server.Port, "X25519");
 
-        probe.Completed.Should().BeFalse(probe.Output);
-        probe.Output.Should().Contain("alert handshake failure");
+        probe.Completed.Should().BeFalse(probe.Summary);
+        probe.Alert.Should().Contain("alert handshake failure", probe.Summary);
     }
 
     [Fact]
@@ -35,6 +35,6 @@ public class PinnedProfileTests
 
         ProbeResult probe = await OpenSslProbe.RunAsync(server.Port, "X25519MLKEM768");
 
-        probe.NegotiatedGroup.Should().Be("X25519MLKEM768", probe.Output);
+        probe.NegotiatedGroup.Should().Be("X25519MLKEM768", probe.Summary);
     }
 }

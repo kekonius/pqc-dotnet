@@ -30,14 +30,17 @@ internal static partial class OpenSslProbe
 
         var result = new ProbeResult(openssl.ExitCode, await stdout + await stderr);
         // One line per probe in the test output, so a CI log shows which group was negotiated.
-        // Not the whole transcript: s_client also prints the session's resumption secret.
-        TestContext.Current.TestOutputHelper?.WriteLine(
-            $"openssl s_client -tls1_3 -groups {group}: exit code {result.ExitCode}, negotiated {result.NegotiatedGroup ?? "nothing"}");
+        // Never the transcript: s_client also prints the session's resumption secret.
+        TestContext.Current.TestOutputHelper?.WriteLine($"openssl s_client -tls1_3 -groups {group}: {result.Summary}");
         return result;
     }
 }
 
-/// <summary>What <c>s_client</c> reported: its exit code and everything it printed.</summary>
+/// <summary>
+/// What <c>s_client</c> reported: its exit code and everything it printed. The transcript holds
+/// the session's resumption secret, so it never leaves this type: assertion messages and test
+/// output use <see cref="Summary"/>, and <see cref="ToString"/> returns it too.
+/// </summary>
 internal sealed partial record ProbeResult(int ExitCode, string Output)
 {
     /// <summary>True when the TLS 1.3 handshake completed with a cipher suite.</summary>
@@ -58,11 +61,25 @@ internal sealed partial record ProbeResult(int ExitCode, string Output)
                 return null;
             }
 
-            Match match = Group().Match(Output);
-            return match.Success ? match.Groups["hybrid"].Success ? match.Groups["hybrid"].Value : match.Groups["classical"].Value : null;
+            Match match = GroupLine().Match(Output);
+            if (!match.Success)
+            {
+                return null;
+            }
+
+            Group hybrid = match.Groups["hybrid"];
+            return hybrid.Success ? hybrid.Value : match.Groups["classical"].Value;
         }
     }
 
+    /// <summary>The first line naming a TLS alert, such as "... alert handshake failure ... SSL alert number 40"; null when there is none.</summary>
+    public string? Alert => Output.Split('\n').Select(line => line.Trim()).FirstOrDefault(line => line.Contains("alert", StringComparison.Ordinal));
+
+    /// <summary>A redacted account of the probe, safe for test output: exit code, negotiated group and alert line.</summary>
+    public string Summary => $"exit code {ExitCode}, negotiated {NegotiatedGroup ?? "nothing"}, alert {Alert ?? "none"}";
+
+    public override string ToString() => Summary;
+
     [GeneratedRegex(@"Negotiated TLS1\.3 group: (?<hybrid>\S+)|Peer Temp Key: (?:ECDH, )?(?<classical>[^,\s]+),")]
-    private static partial Regex Group();
+    private static partial Regex GroupLine();
 }

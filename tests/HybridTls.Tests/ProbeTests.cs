@@ -18,7 +18,7 @@ public class ProbeTests
 
         ProbeResult probe = await OpenSslProbe.RunAsync(server.Port, "X25519MLKEM768");
 
-        probe.NegotiatedGroup.Should().Be("X25519MLKEM768", probe.Output);
+        probe.NegotiatedGroup.Should().Be("X25519MLKEM768", probe.Summary);
     }
 
     // The control: the same server still completes a classical handshake, so a refused hybrid
@@ -34,7 +34,7 @@ public class ProbeTests
 
         ProbeResult probe = await OpenSslProbe.RunAsync(server.Port, offered);
 
-        probe.NegotiatedGroup.Should().Be(reported, probe.Output);
+        probe.NegotiatedGroup.Should().Be(reported, probe.Summary);
     }
 
     // On Windows Schannel ignores OPENSSL_CONF, so the server starts without one.

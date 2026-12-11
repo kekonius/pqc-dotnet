@@ -11,6 +11,8 @@ namespace HybridTls.Tests;
 /// OPENSSL_CONF names a profile, and the certificate and URL come from configuration. The certificate is a
 /// throwaway one, generated per server and deleted with it.
 /// </summary>
+// benchmarks/HybridTls.Benchmarks/KestrelServer.cs starts the same host on purpose: benchmarks
+// and tests share no project, so each keeps its own copy.
 internal sealed partial class KestrelProcess : IAsyncDisposable
 {
     private static readonly TimeSpan StartTimeout = TimeSpan.FromSeconds(30);
@@ -119,8 +121,27 @@ internal sealed partial class KestrelProcess : IAsyncDisposable
         string certPath = Path.Combine(directory, "cert.pem");
         string keyPath = Path.Combine(directory, "key.pem");
         File.WriteAllText(certPath, certificate.ExportCertificatePem());
-        File.WriteAllText(keyPath, key.ExportPkcs8PrivateKeyPem());
+        WritePrivateKeyPem(key, keyPath);
         return (certPath, keyPath);
+    }
+
+    // The throwaway key goes to disk without ever becoming a string: DER and PEM live in arrays
+    // that are cleared once the file is written.
+    private static void WritePrivateKeyPem(AsymmetricAlgorithm key, string path)
+    {
+        byte[] der = key.ExportPkcs8PrivateKey();
+        char[] pem = [];
+        try
+        {
+            pem = PemEncoding.Write("PRIVATE KEY", der);
+            using var writer = new StreamWriter(path);
+            writer.Write(pem);
+        }
+        finally
+        {
+            CryptographicOperations.ZeroMemory(der);
+            Array.Clear(pem);
+        }
     }
 
     // The dotnet host that runs these tests: <root>/shared/Microsoft.NETCore.App/<version>/ -> <root>/dotnet.

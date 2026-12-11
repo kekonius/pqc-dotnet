@@ -1,7 +1,8 @@
 namespace HybridTls.Tests;
 
 // The profiles are the recipe's interface. Their group lists are written out in full, never
-// built from DEFAULT: on OpenSSL 3.5.0 to 3.5.5 such a list can select an unexpected group.
+// built from DEFAULT: on OpenSSL 3.5.0 to 3.5.5 and 3.6.0 to 3.6.1 (CVE-2026-2673) such a list
+// can select an unexpected group.
 public class ProfileTests
 {
     [Theory]
