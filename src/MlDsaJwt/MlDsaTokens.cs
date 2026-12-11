@@ -18,6 +18,12 @@ public sealed class MlDsaTokens
     private readonly string alg;
     private readonly JsonWebTokenHandler handler = new();
 
+    // IdentityModel caches signature providers process-wide by default, and its ML-DSA provider
+    // holds its own clone of the key, re-imported from the private seed. A cached provider would
+    // keep a copy of the private key alive after the caller disposes its MLDsa. With caching off,
+    // each provider (and its clone) is disposed when the call that created it releases it.
+    private static readonly CryptoProviderFactory NonCaching = new() { CacheSignatureProviders = false };
+
     /// <param name="options">Issuer, audience, parameter set and lifetimes.</param>
     /// <param name="time">The clock for <c>iat</c>, <c>nbf</c> and <c>exp</c> at issuance. Validation uses the system clock (see the README).</param>
     public MlDsaTokens(MlDsaTokenOptions options, TimeProvider? time = null)
@@ -35,7 +41,7 @@ public sealed class MlDsaTokens
         ArgumentException.ThrowIfNullOrEmpty(keyId);
         RequireConfiguredParameterSet(signingKey);
         // The key is disposable but borrows signingKey: disposing it leaves the caller's MLDsa alone.
-        using var key = new MlDsaSecurityKey(signingKey) { KeyId = keyId };
+        using var key = new MlDsaSecurityKey(signingKey) { KeyId = keyId, CryptoProviderFactory = NonCaching };
 
         DateTime now = time.GetUtcNow().UtcDateTime;
         return handler.CreateToken(new SecurityTokenDescriptor
@@ -66,6 +72,7 @@ public sealed class MlDsaTokens
             // The verifier's own alg, never the token's: a header naming another alg is refused.
             ValidAlgorithms = [alg],
             ClockSkew = options.ClockSkew,
+            CryptoProviderFactory = NonCaching,
         }).ConfigureAwait(false);
     }
 
