@@ -1,0 +1,118 @@
+# Windows Schannel X25519MLKEM768 on the hosted runner
+
+- **Question**: can the hosted GitHub Windows runner enable the `x25519_mlkem768` key-exchange group in Schannel, and can CI prove that a Kestrel endpoint negotiates it? (#9)
+- **Retrieved**: 2026-12-11
+- **Source**: a run of `.github/workflows/spike-schannel.yml`, a primary observation of the runner:
+  https://github.com/kekonius/pqc-dotnet/actions/runs/48702291419 (PR #30, commit `f20ed49`, 2026-12-11T02:58:38Z). The files quoted below are from its `schannel-spike` artifact. Two earlier runs on the same PR (48701408371, 48701905903) found the same curve configuration. Their probes failed for workflow reasons, since fixed: Kestrel ran in a step of its own, and the step took s_client's exit code as its own.
+
+## Runner
+
+| Field | Value |
+| ----- | ----- |
+| Workflow label | `windows-2025` |
+| Runner image | `win25-vs2026` |
+| Image version | `20261207.335.1` |
+| Operating system | Windows Server 2025 Datacenter, 24H2 |
+| OS build (`CurrentBuild.UBR`) | `26100.33828` |
+| `Get-HotFix -Id KB5099536` | not listed |
+| `Get-HotFix` (all) | `KB5127690` Update, `KB5136489` Update, `KB5131079` Security Update, each installed 2026-11-12 |
+| TLS 1.3 server registry key | absent (the OS default, enabled) |
+| OpenSSL client | `C:\Program Files\OpenSSL\bin\openssl.exe`, `OpenSSL 4.1.1 1 Dec 2026`, from `choco upgrade openssl` |
+
+KB5099536, the Server 2025 update that the `dotnet-pqc` skill names as the one that brings the hybrid groups, is not listed by `Get-HotFix`. The image's November 2026 updates may carry its content, but this run doesn't establish which update brought the groups to this image, only that the image has them (see the verdict).
+
+## The image pins the curve list by policy
+
+Before any change, `Get-TlsEccCurve` and the two registry locations Schannel reads:
+
+```
+Get-TlsEccCurve:
+NistP384
+NistP256
+
+HKLM:\SOFTWARE\Policies\Microsoft\Cryptography\Configuration\SSL\00010002:
+Functions : TLS_AES_256_GCM_SHA384,TLS_AES_128_GCM_SHA256,TLS_ECDHE_ECDSA_WITH_AES_256_GCM_SHA384,...
+EccCurves : {NistP384, NistP256}
+
+HKLM:\SYSTEM\CurrentControlSet\Control\Cryptography\Configuration\Local\SSL\00010002:
+(default) : NCRYPT_SCHANNEL_INTERFACE
+EccCurves : {curve25519, NistP256, NistP384}
+```
+
+The runner image ships with a Group Policy curve order (`EccCurves` under `HKLM:\SOFTWARE\Policies\...`) that allows only P-384 and P-256, and `Get-TlsEccCurve` reports that policy list rather than the local one. That's why X25519 isn't on offer either, and why the probe's control group is P-256.
+
+## Attempt 1: `Enable-TlsEccCurve`
+
+The command the issue named:
+
+```
+Enable-TlsEccCurve -Name x25519_mlkem768 -Position 0
+  returned
+
+Get-TlsEccCurve (after):
+NistP384
+NistP256
+
+HKLM:\SYSTEM\CurrentControlSet\Control\Cryptography\Configuration\Local\SSL\00010002:
+EccCurves : {x25519_mlkem768, curve25519, NistP256, NistP384}
+```
+
+The cmdlet raised no error and wrote the group first into the **local** list, but the policy list still governs. Probing a Kestrel endpoint (`dotnet new web`, development certificate, `https://127.0.0.1:5001`) gave:
+
+```
+openssl s_client -connect 127.0.0.1:5001 -tls1_3 -groups P-256
+Peer Temp Key: ECDH, prime256v1, 256 bits
+New, TLSv1.3, Cipher is TLS_AES_256_GCM_SHA384
+exit code: 0
+
+openssl s_client -connect 127.0.0.1:5001 -tls1_3 -groups X25519MLKEM768
+error:0A00042E:SSL routines:ssl3_read_bytes:tlsv1 alert protocol version:...:SSL alert number 70
+Negotiated TLS1.3 group NID: 0
+New, (NONE), Cipher is (NONE)
+exit code: 1
+```
+
+The control completed. The hybrid-only client, offering no group in the policy list, was refused with a `protocol_version` alert (70).
+
+## Attempt 2: the ECC Curve Order policy
+
+The fleet route the skill names (Group Policy, Computer Configuration > Administrative Templates > Network > SSL Configuration Settings > ECC Curve Order) is stored in the policy `EccCurves` value. The job prepended the group to the image's policy list:
+
+```
+Set HKLM:\SOFTWARE\Policies\Microsoft\Cryptography\Configuration\SSL\00010002\EccCurves = x25519_mlkem768, NistP384, NistP256
+
+Get-TlsEccCurve (after):
+x25519_mlkem768
+NistP384
+NistP256
+```
+
+A fresh Kestrel process, the same probes:
+
+```
+openssl s_client -connect 127.0.0.1:5001 -tls1_3 -groups P-256
+Peer Temp Key: ECDH, prime256v1, 256 bits
+New, TLSv1.3, Cipher is TLS_AES_256_GCM_SHA384
+exit code: 0
+
+openssl s_client -connect 127.0.0.1:5001 -tls1_3 -groups X25519MLKEM768
+Negotiated TLS1.3 group: X25519MLKEM768
+New, TLSv1.3, Cipher is TLS_AES_256_GCM_SHA384
+exit code: 0
+```
+
+The client offered `X25519MLKEM768` alone, so the completed handshake proves Schannel negotiated it, and OpenSSL names the group.
+
+## Limits
+
+- This is one run on one image version. The image is refreshed weekly, and a later one could change the policy list or the updates installed.
+- Kestrel was restarted after each change, so this run doesn't test the claim that Schannel reads the list per connection without a restart.
+- The policy value was written directly to the registry, as Group Policy would, on a single ephemeral machine. On a domain-joined server, a refresh from a domain GPO can overwrite a hand-written value.
+- The probe ran from OpenSSL 4.1.1 on the same machine, over loopback. It doesn't exercise a Windows client.
+- Outcome (a) covers the proof only. The recipe and its own CI check are #12.
+
+## Verdict
+
+- **Outcome (a): the automated proof works** on the hosted `windows-2025` runner (`win25-vs2026` `20261207.335.1`, build `26100.33828`). Schannel under Kestrel negotiates `X25519MLKEM768` with an OpenSSL client pinned to that group.
+- **`Enable-TlsEccCurve` alone is not enough on this runner.** The image sets an ECC Curve Order policy, which takes precedence over the local list the cmdlet edits. The cmdlet doesn't report this: it returns without error, and only `Get-TlsEccCurve` shows that nothing changed. The group has to go first in the policy list.
+- The "Windows hybrid TLS may be proven by hand" CI exception is therefore marked for removal in #12.
