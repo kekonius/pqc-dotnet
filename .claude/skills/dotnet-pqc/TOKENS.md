@@ -1,15 +1,16 @@
 # Tokens
 
-The disclosed half of [`dotnet-pqc`](SKILL.md) for JWT, JOSE and COSE with ML-DSA.
+The disclosed half of [`dotnet-pqc`](SKILL.md) for JWT, JOSE and COSE with ML-DSA. The Microsoft.IdentityModel section and RFC 9964 were checked on 2026-12-11 by compiling and running the snippet below on `sdk:10.0-alpine`: [docs/research/ml-dsa-jwt-snippet.md](../../../docs/research/ml-dsa-jwt-snippet.md).
 
 ## The standard
 
-RFC 9964, "ML-DSA for JOSE and COSE" (2026):
+RFC 9964, "ML-DSA for JOSE and COSE" (May 2026):
 
 - `alg` is `ML-DSA-44`, `ML-DSA-65` or `ML-DSA-87` (COSE: -48, -49, -50).
 - Keys use the key type `AKP` (algorithm key pair): `kty: "AKP"`, the `alg` the key is bound to, `pub` (base64url of the raw public key) and, in a private key, `priv` (base64url of the 32-byte seed).
 - A JWK thumbprint hashes `alg`, `kty` and `pub`, in that order.
 - Signing is pure ML-DSA with an empty context. HashML-DSA has no JOSE algorithm, so a token is signed with `SignData`, never `SignPreHash`.
+- Appendix A.1 has complete examples for all three parameter sets: the all-zeros seed, its `pub`, a `kid` that is the JWK thumbprint, and a compact JWS. They are known answers for seed to public key, `VerifyData` over `header.payload` and the thumbprint. The payload is plain text, not a claims set, so `JsonWebTokenHandler` refuses them (IDX14101): verify them with `MLDsa` directly.
 
 Composite signatures (ML-DSA with ECDSA or EdDSA under one `alg`, such as `ML-DSA-65-ES256`) are still an IETF draft, `draft-ietf-jose-pq-composite-sigs`. A composite token format can change under you: label it experimental.
 
@@ -39,11 +40,13 @@ TokenValidationResult result = await handler.ValidateTokenAsync(jwt, new TokenVa
 });
 ```
 
-This snippet is the shape, taken from the library's source and not yet compiled in this repo: the recipe's first test is what proves it.
+This snippet compiles unchanged, with no `SYSLIB5006` opt-in, against 8.19.0 and 8.25.0, and issues and validates an ML-DSA-65 token of 4607 characters.
 
-- **`ValidAlgorithms` is the control.** It pins the verifier to its own configuration, so a token that names another `alg` is refused. Its tamper test swaps the header's `alg`.
-- **The key does not own the `MLDsa`.** `MlDsaSecurityKey` leaves the instance you pass undisposed: keep the `using`.
+- **`ValidAlgorithms` is the control.** It pins the verifier to its own configuration, so a token that names another `alg` is refused. Its tamper test swaps the header's `alg`. The refusal arrives as `SecurityTokenInvalidSignatureException` or `SecurityTokenSignatureKeyNotFoundException` (IDX10517), depending on whether the token has a `kid`, never as an algorithm exception: assert `IsValid` is false, not the exception type.
+- **The key does not own the `MLDsa`.** `MlDsaSecurityKey` is itself `IDisposable`, but disposing it leaves an `MLDsa` you passed in untouched: keep the `using`. It owns and disposes the `MLDsa` only when it was built from a `JsonWebKey`.
+- **No public `TimeProvider`.** `TokenValidationParameters.TimeProvider` is `internal`. Inject a clock through `LifetimeValidator`, which replaces the default lifetime check, and set `Expires`, `IssuedAt` and `NotBefore` on the descriptor from the same `TimeProvider`.
 - **Check the resolved version.** `Microsoft.AspNetCore.Authentication.JwtBearer` brings IdentityModel in transitively, and a version below 8.19.0 has no `MlDsaSecurityKey`. Reference `Microsoft.IdentityModel.JsonWebTokens` directly, and read `dotnet list package --include-transitive`.
+- **Pin `Microsoft.Bcl.Cryptography`.** IdentityModel 8.25.0 brings in `Microsoft.Bcl.Cryptography` 10.0.2, which GHSA-jhxf-6qff-p2jg (CVE-2026-128145) marks vulnerable below 10.0.16. NuGet raises `NU1903`, and `dotnet build -warnaserror` fails on it. A direct reference to 10.0.16 builds clean.
 - **Composite is closed.** IdentityModel keeps its composite ML-DSA key type internal while the JOSE draft and the BCL type are unfinished.
 
 ## Size
@@ -62,6 +65,8 @@ An ES256 signature is 86 characters, so an ML-DSA-65 token is about 4.3 KB large
 
 ## Sources
 
-- RFC 9964; `draft-ietf-jose-pq-composite-sigs` (October 2026).
-- `AzureAD/azure-activedirectory-identitymodel-extensions-for-dotnet`: `src/Microsoft.IdentityModel.Tokens/MlDsaSecurityKey.cs`, `SecurityAlgorithms.cs`; first present at tag `8.19.0`, absent at `8.18.0`.
+- RFC 9964 (May 2026), Sections 3 to 7 and Appendix A.1; `draft-ietf-jose-pq-composite-sigs` (October 2026).
+- `AzureAD/azure-activedirectory-identitymodel-extensions-for-dotnet`: `src/Microsoft.IdentityModel.Tokens/MlDsaSecurityKey.cs`, `SecurityAlgorithms.cs`; first present at tag `8.19.0`, absent at `8.18.0`; `TokenValidationParameters.cs` and `Validators.cs` at `8.19.0` and `8.25.0`.
+- GHSA-jhxf-6qff-p2jg (2026-12-10).
+- The compiled spike: [docs/research/ml-dsa-jwt-snippet.md](../../../docs/research/ml-dsa-jwt-snippet.md).
 - `dotnet/runtime`, `release/10.0`: `System.Security.Cryptography.Cose` reference source.
