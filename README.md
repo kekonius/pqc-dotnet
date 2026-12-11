@@ -6,6 +6,20 @@ Each recipe is one small project under `src/`, with its own tests, benchmark and
 
 This code is educational and unaudited. Read it, test it and own it before you rely on it. [SECURITY.md](SECURITY.md) says more, and how to report a problem.
 
+## Recipes
+
+| Recipe | What it protects against |
+| ------ | ------------------------ |
+| [Hybrid TLS on Kestrel](src/HybridTls/README.md) | Traffic recorded today and decrypted later by a quantum computer: Kestrel negotiates X25519MLKEM768 as its TLS 1.3 key exchange, with no change to application code. |
+| [Hybrid key wrapping](src/KeyWrapping/README.md) | A data key wrapped today and opened later: ECDH on P-256 beside ML-KEM-768, so the wrapped key holds as long as either holds, with tampering and algorithm downgrades refused. |
+| [ML-DSA-signed JWTs](src/MlDsaJwt/README.md) | Tokens forged once ES256 and RS256 can be broken: tokens signed and validated with ML-DSA-65, with the algorithm pinned by the validator. PQC-only, by [ADR-0004](docs/decisions/ADR-0004-jwt-recipe-is-pqc-only.md). |
+| [Crypto agility](src/CryptoAgility/README.md) | Data stored today and decrypted later, from the moment you rotate, and silent downgrades: every envelope carries its algorithm id, so a system rotates from classical to hybrid to PQC-only without a format change, and a read refuses any id off its allow-list. |
+
+Two tools sit beside the recipes. They protect nothing themselves:
+
+- [`pqc-doctor`](src/PqcDoctor/README.md) reports which post-quantum types the machine supports, and why a missing one is missing.
+- [`pqc-doctor-experimental`](src/PqcDoctor.Experimental/README.md) probes the types .NET 10 still marks experimental (SLH-DSA, composite ML-DSA).
+
 ## Where PQC runs
 
 .NET does not implement the post-quantum algorithms itself. It calls the operating system's crypto library, and every PQC type has a static `IsSupported` that the library answers.
