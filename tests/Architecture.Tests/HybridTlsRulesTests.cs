@@ -7,7 +7,7 @@ namespace Architecture.Tests;
 public class HybridTlsRulesTests
 {
     [Fact]
-    public void HybridTls_ReferencesNoPackageAtAll()
+    public void The_hybrid_TLS_recipe_references_no_package()
     {
         System.Xml.Linq.XDocument.Load(Repo.Path("src", "HybridTls", "HybridTls.csproj"))
             .Descendants().Where(element => element.Name.LocalName == "PackageReference")
