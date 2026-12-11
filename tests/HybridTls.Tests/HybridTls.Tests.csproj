@@ -1,0 +1,7 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <!-- The tests run the recipe as its own process (bin/HybridTls.dll) and probe it from outside. -->
+    <ProjectReference Include="../../src/HybridTls/HybridTls.csproj" />
+    <ProjectReference Include="../PlatformGate/PlatformGate.csproj" />
+  </ItemGroup>
+</Project>

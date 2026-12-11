@@ -1,0 +1,122 @@
+using System.Diagnostics;
+using System.Runtime.InteropServices;
+using System.Security.Cryptography;
+using System.Security.Cryptography.X509Certificates;
+using System.Text.RegularExpressions;
+
+namespace HybridTls.Tests;
+
+/// <summary>
+/// The recipe's Kestrel host, run as its own process the way a deployment runs it: OPENSSL_CONF
+/// names a profile, and the certificate and URL come from configuration. The certificate is a
+/// throwaway P-256 one, generated per server and deleted with it.
+/// </summary>
+internal sealed partial class KestrelProcess : IAsyncDisposable
+{
+    private static readonly TimeSpan StartTimeout = TimeSpan.FromSeconds(30);
+
+    private readonly Process _process;
+    private readonly string _directory;
+
+    private KestrelProcess(Process process, string directory, int port)
+    {
+        _process = process;
+        _directory = directory;
+        Port = port;
+    }
+
+    public int Port { get; }
+
+    public static async Task<KestrelProcess> StartAsync(string profile)
+    {
+        string directory = Directory.CreateTempSubdirectory("hybrid-tls-").FullName;
+        (string certPath, string keyPath) = WriteThrowawayCertificate(directory);
+
+        var start = new ProcessStartInfo(DotnetHost(), [Path.Combine(AppContext.BaseDirectory, "HybridTls.dll"), "--urls", "https://127.0.0.1:0"])
+        {
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+            UseShellExecute = false,
+        };
+        start.Environment["OPENSSL_CONF"] = Profile.PathOf(profile);
+        start.Environment["Kestrel__Certificates__Default__Path"] = certPath;
+        start.Environment["Kestrel__Certificates__Default__KeyPath"] = keyPath;
+        start.Environment["ASPNETCORE_ENVIRONMENT"] = "Production";
+        start.Environment.Remove("ASPNETCORE_URLS");
+
+        Process process = Process.Start(start) ?? throw new InvalidOperationException("dotnet did not start.");
+        try
+        {
+            return new KestrelProcess(process, directory, await ReadListeningPortAsync(process));
+        }
+        catch
+        {
+            await StopAsync(process, directory);
+            throw;
+        }
+    }
+
+    public ValueTask DisposeAsync() => StopAsync(_process, _directory);
+
+    private static async ValueTask StopAsync(Process process, string directory)
+    {
+        if (!process.HasExited)
+        {
+            process.Kill(entireProcessTree: true);
+        }
+
+        await process.WaitForExitAsync();
+        process.Dispose();
+        Directory.Delete(directory, recursive: true);
+    }
+
+    // Kestrel logs "Now listening on: https://127.0.0.1:<port>" once it has bound port 0.
+    private static async Task<int> ReadListeningPortAsync(Process process)
+    {
+        using var timeout = new CancellationTokenSource(StartTimeout);
+        var seen = new List<string>();
+        try
+        {
+            while (await process.StandardOutput.ReadLineAsync(timeout.Token) is { } line)
+            {
+                seen.Add(line);
+                Match match = ListeningOn().Match(line);
+                if (match.Success)
+                {
+                    return int.Parse(match.Groups[1].Value, System.Globalization.CultureInfo.InvariantCulture);
+                }
+            }
+        }
+        catch (OperationCanceledException)
+        {
+        }
+
+        string stderr = process.HasExited ? await process.StandardError.ReadToEndAsync() : "";
+        throw new InvalidOperationException(
+            $"Kestrel did not report a listening port within {StartTimeout.TotalSeconds} s.\n{string.Join('\n', seen)}\n{stderr}");
+    }
+
+    private static (string CertPath, string KeyPath) WriteThrowawayCertificate(string directory)
+    {
+        using ECDsa key = ECDsa.Create(ECCurve.NamedCurves.nistP256);
+        var request = new CertificateRequest("CN=localhost", key, HashAlgorithmName.SHA256);
+        using X509Certificate2 certificate = request.CreateSelfSigned(DateTimeOffset.UtcNow.AddMinutes(-5), DateTimeOffset.UtcNow.AddDays(1));
+
+        string certPath = Path.Combine(directory, "cert.pem");
+        string keyPath = Path.Combine(directory, "key.pem");
+        File.WriteAllText(certPath, certificate.ExportCertificatePem());
+        File.WriteAllText(keyPath, key.ExportPkcs8PrivateKeyPem());
+        return (certPath, keyPath);
+    }
+
+    // The dotnet host that runs these tests: <root>/shared/Microsoft.NETCore.App/<version>/ -> <root>/dotnet.
+    private static string DotnetHost()
+    {
+        string root = Path.GetFullPath(Path.Combine(RuntimeEnvironment.GetRuntimeDirectory(), "..", "..", ".."));
+        string host = Path.Combine(root, OperatingSystem.IsWindows() ? "dotnet.exe" : "dotnet");
+        return File.Exists(host) ? host : "dotnet";
+    }
+
+    [GeneratedRegex(@"Now listening on: https://127\.0\.0\.1:(\d+)")]
+    private static partial Regex ListeningOn();
+}

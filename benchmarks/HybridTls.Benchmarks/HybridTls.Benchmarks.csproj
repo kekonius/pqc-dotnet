@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Benchmarks for the hybrid TLS recipe. Results, with the machine that produced them, are in RESULTS.md. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="BenchmarkDotNet" Version="0.15.8" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- Brings HybridTls.dll and its openssl/*.cnf profiles into the output; the server runs as its own process. -->
+    <ProjectReference Include="../../src/HybridTls/HybridTls.csproj" />
+    <None Include="client/*.cnf" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+</Project>

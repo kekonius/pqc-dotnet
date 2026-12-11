@@ -38,8 +38,9 @@ jobs:
       - name: Format
         run: ./.github/in-alpine.sh dotnet format --verify-no-changes --no-restore
 
+      # The hybrid TLS tests probe Kestrel with openssl s_client; the SDK image has no openssl CLI.
       - name: Test (PQC_REQUIRED=1)
-        run: ./.github/in-alpine.sh dotnet test --no-build
+        run: ./.github/in-alpine.sh sh -c 'apk add --no-cache openssl && dotnet test --no-build'
 
   # Windows has no container step: the runner's own CNG answers IsSupported. The hosted
   # windows-2025 image supports ML-KEM and ML-DSA (docs/research/windows-runner-pqc.md); the
