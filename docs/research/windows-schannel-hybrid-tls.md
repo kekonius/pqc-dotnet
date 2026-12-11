@@ -3,20 +3,23 @@
 - **Question**: can the hosted GitHub Windows runner enable the `x25519_mlkem768` key-exchange group in Schannel, and can CI prove that a Kestrel endpoint negotiates it? (#9)
 - **Retrieved**: 2026-12-11
 - **Source**: a run of `.github/workflows/spike-schannel.yml`, a primary observation of the runner:
-  https://github.com/kekonius/pqc-dotnet/actions/runs/48702291419 (PR #30, commit `f20ed49`, 2026-12-11T02:58:38Z). The files quoted below are from its `schannel-spike` artifact. Two earlier runs on the same PR (48701408371, 48701905903) found the same curve configuration. Their probes failed for workflow reasons, since fixed: Kestrel ran in a step of its own, and the step took s_client's exit code as its own.
+  https://github.com/kekonius/pqc-dotnet/actions/runs/48702291419 (PR #30, commit `f20ed49`, 2026-12-11T02:58:38Z). The files quoted below are from its `schannel-spike` artifact. Two earlier runs on the same PR had probes that failed for workflow reasons, since fixed: Kestrel ran in a step of its own, and the step took s_client's exit code as its own. Their records still count for the curve configuration:
+  - https://github.com/kekonius/pqc-dotnet/actions/runs/48701408371 ran on the newer image `20261207.335.1`, with the same OS build and update list. `Get-TlsEccCurve` showed `NistP384, NistP256` both before and after `Enable-TlsEccCurve`.
+  - https://github.com/kekonius/pqc-dotnet/actions/runs/48701905903 ran on `20261129.326.1` and recorded the same policy and local lists as below.
 
 ## Runner
 
 | Field | Value |
 | ----- | ----- |
 | Workflow label | `windows-2025` |
-| Runner image | `win25-vs2026` |
-| Image version | `20261207.335.1` |
+| Runner image (`ImageOS`) | `win25-vs2026` |
+| Image version | `20261129.326.1` |
+| Image release | https://github.com/actions/runner-images/releases/tag/win25-vs2026/20261129.326 |
 | Operating system | Windows Server 2025 Datacenter, 24H2 |
 | OS build (`CurrentBuild.UBR`) | `26100.33828` |
 | `Get-HotFix -Id KB5099536` | not listed |
 | `Get-HotFix` (all) | `KB5127690` Update, `KB5136489` Update, `KB5131079` Security Update, each installed 2026-11-12 |
-| TLS 1.3 server registry key | absent (the OS default, enabled) |
+| TLS 1.3 server registry key | absent; the P-256 control below negotiated TLS 1.3 |
 | OpenSSL client | `C:\Program Files\OpenSSL\bin\openssl.exe`, `OpenSSL 4.1.1 1 Dec 2026`, from `choco upgrade openssl` |
 
 KB5099536, the Server 2025 update that the `dotnet-pqc` skill names as the one that brings the hybrid groups, is not listed by `Get-HotFix`. The image's November 2026 updates may carry its content, but this run doesn't establish which update brought the groups to this image, only that the image has them (see the verdict).
@@ -105,7 +108,7 @@ The client offered `X25519MLKEM768` alone, so the completed handshake proves Sch
 
 ## Limits
 
-- This is one run on one image version. The image is refreshed weekly, and a later one could change the policy list or the updates installed.
+- This is one complete run on one image version (`20261129.326.1`), plus the partial record from `20261207.335.1`. The `windows-2025` label resolved to both images on the same day, and a later image could change the policy list or the updates installed.
 - Kestrel was restarted after each change, so this run doesn't test the claim that Schannel reads the list per connection without a restart.
 - The policy value was written directly to the registry, as Group Policy would, on a single ephemeral machine. On a domain-joined server, a refresh from a domain GPO can overwrite a hand-written value.
 - The probe ran from OpenSSL 4.1.1 on the same machine, over loopback. It doesn't exercise a Windows client.
@@ -113,6 +116,6 @@ The client offered `X25519MLKEM768` alone, so the completed handshake proves Sch
 
 ## Verdict
 
-- **Outcome (a): the automated proof works** on the hosted `windows-2025` runner (`win25-vs2026` `20261207.335.1`, build `26100.33828`). Schannel under Kestrel negotiates `X25519MLKEM768` with an OpenSSL client pinned to that group.
+- **Outcome (a): the automated proof works** on the hosted `windows-2025` runner (`win25-vs2026` `20261129.326.1`, build `26100.33828`). Schannel under Kestrel negotiates `X25519MLKEM768` with an OpenSSL client pinned to that group.
 - **`Enable-TlsEccCurve` alone is not enough on this runner.** The image sets an ECC Curve Order policy, which takes precedence over the local list the cmdlet edits. The cmdlet doesn't report this: it returns without error, and only `Get-TlsEccCurve` shows that nothing changed. The group has to go first in the policy list.
 - The "Windows hybrid TLS may be proven by hand" CI exception is therefore marked for removal in #12.
