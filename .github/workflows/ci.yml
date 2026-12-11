@@ -148,6 +148,40 @@ jobs:
           }
           Split-Path $exe >> $env:GITHUB_PATH
 
+      - name: TEMP diagnostic - certificate type vs hybrid group
+        continue-on-error: true
+        shell: pwsh
+        run: |
+          $dll = 'src/HybridTls/bin/Debug/net10.0/HybridTls.dll'
+          dotnet dev-certs https | Out-Null
+          function Probe($label, [hashtable] $envs) {
+            $psi = [System.Diagnostics.ProcessStartInfo]::new('dotnet', "$dll --urls https://127.0.0.1:5011")
+            $psi.UseShellExecute = $false; $psi.RedirectStandardOutput = $true
+            foreach ($k in $envs.Keys) { $psi.Environment[$k] = $envs[$k] }
+            $p = [System.Diagnostics.Process]::Start($psi)
+            try {
+              Start-Sleep -Seconds 6
+              foreach ($g in 'P-256', 'X25519MLKEM768') {
+                $out = '' | openssl s_client -connect 127.0.0.1:5011 -tls1_3 -groups $g 2>&1 | Out-String
+                $line = ($out -split "`n" | Select-String 'Negotiated TLS1.3 group|Peer Temp Key|alert|Cipher is') -join ' | '
+                "[$label] -groups $g exit $LASTEXITCODE : $line"
+              }
+            } finally { $p.Kill($true) }
+          }
+          $dir = Join-Path $env:RUNNER_TEMP 'certs'; New-Item -ItemType Directory $dir -Force | Out-Null
+          $ec = [System.Security.Cryptography.ECDsa]::Create([System.Security.Cryptography.ECCurve+NamedCurves]::nistP256)
+          $req = [System.Security.Cryptography.X509Certificates.CertificateRequest]::new('CN=localhost', $ec, 'SHA256')
+          $c = $req.CreateSelfSigned([DateTimeOffset]::UtcNow.AddMinutes(-5), [DateTimeOffset]::UtcNow.AddDays(1))
+          Set-Content "$dir/ec.pem" $c.ExportCertificatePem(); Set-Content "$dir/ec.key" $ec.ExportPkcs8PrivateKeyPem()
+          $rsa = [System.Security.Cryptography.RSA]::Create(2048)
+          $req = [System.Security.Cryptography.X509Certificates.CertificateRequest]::new('CN=localhost', $rsa, 'SHA256', [System.Security.Cryptography.RSASignaturePadding]::Pkcs1)
+          $c = $req.CreateSelfSigned([DateTimeOffset]::UtcNow.AddMinutes(-5), [DateTimeOffset]::UtcNow.AddDays(1))
+          Set-Content "$dir/rsa.pem" $c.ExportCertificatePem(); Set-Content "$dir/rsa.key" $rsa.ExportPkcs8PrivateKeyPem()
+          Probe 'dev-cert' @{ ASPNETCORE_ENVIRONMENT = 'Development' }
+          Probe 'ec-pem' @{ ASPNETCORE_ENVIRONMENT = 'Production'; Kestrel__Certificates__Default__Path = "$dir/ec.pem"; Kestrel__Certificates__Default__KeyPath = "$dir/ec.key" }
+          Probe 'rsa-pem' @{ ASPNETCORE_ENVIRONMENT = 'Production'; Kestrel__Certificates__Default__Path = "$dir/rsa.pem"; Kestrel__Certificates__Default__KeyPath = "$dir/rsa.key" }
+          $global:LASTEXITCODE = 0
+
       # Detailed output lists every test with its outcome, and each hybrid TLS probe prints the
       # group it negotiated, so the log shows the probes ran rather than skipped.
       - name: Test (PQC_REQUIRED=1)
