@@ -25,7 +25,7 @@ dotnet run --project src/PqcDoctor
 On Linux or macOS, in the Alpine SDK image, from the repository root:
 
 ```sh
-docker run --rm -e PQC_REQUIRED=1 -v "$PWD":/repo -w /repo mcr.microsoft.com/dotnet/sdk:10.0-alpine dotnet test
+docker run --rm -e PQC_REQUIRED=1 -v "$PWD":/repo -w /repo mcr.microsoft.com/dotnet/sdk:10.0-alpine sh -c 'apk add --no-cache openssl && dotnet test'
 ```
 
 On Windows:

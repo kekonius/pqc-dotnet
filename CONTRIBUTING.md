@@ -14,7 +14,7 @@ dotnet format --verify-no-changes
 Linux, and macOS through Docker, in the Alpine SDK image (OpenSSL 3.5: [research](docs/research/openssl-conf-hybrid-tls-alpine.md)):
 
 ```sh
-docker run --rm -e PQC_REQUIRED=1 -v "$PWD":/repo -w /repo mcr.microsoft.com/dotnet/sdk:10.0-alpine dotnet test
+docker run --rm -e PQC_REQUIRED=1 -v "$PWD":/repo -w /repo mcr.microsoft.com/dotnet/sdk:10.0-alpine sh -c 'apk add --no-cache openssl && dotnet test'
 ```
 
 Windows (Windows 11 24H2 or later, or Windows Server 2025, patched to November 2025 or later: [research](docs/research/windows-pqc-requirements.md)):
