@@ -56,7 +56,7 @@ jobs:
 
       # The hybrid TLS tests probe Kestrel with openssl s_client; the SDK image has no openssl CLI.
       - name: Test (PQC_REQUIRED=1)
-        run: ./.github/in-alpine.sh sh -c 'apk add --no-cache openssl && dotnet test --no-build'
+        run: ./.github/in-alpine.sh sh -c 'apk add --no-cache openssl && dotnet test --no-build --output Detailed'
 
   # Windows has no container step: the runner's own CNG answers IsSupported. The hosted
   # windows-2025 image supports ML-KEM and ML-DSA (docs/research/windows-runner-pqc.md); the
@@ -105,5 +105,42 @@ jobs:
       - name: Format
         run: dotnet format --verify-no-changes --no-restore
 
+      # Hybrid TLS (src/HybridTls): Schannel offers x25519_mlkem768 only once it is in the
+      # machine-wide curve list. The image sets an ECC Curve Order policy, which overrides the
+      # local list that Enable-TlsEccCurve edits, so the group goes first in the policy value
+      # (docs/decisions/ADR-0005-windows-ci-writes-the-ecc-curve-order-policy.md). The step
+      # fails unless Get-TlsEccCurve then reports it at position 0.
+      - name: Put x25519_mlkem768 first in Schannel's curve list
+        shell: pwsh
+        run: |
+          "Get-TlsEccCurve (before): $((Get-TlsEccCurve) -join ', ')"
+          $key = 'HKLM:\SOFTWARE\Policies\Microsoft\Cryptography\Configuration\SSL\00010002'
+          $current = if (Test-Path $key) { (Get-ItemProperty $key -ErrorAction SilentlyContinue).EccCurves } else { $null }
+          if (-not $current) { $current = @(Get-TlsEccCurve) }
+          $order = @('x25519_mlkem768') + @($current | Where-Object { $_ -ne 'x25519_mlkem768' })
+          New-Item -Path $key -Force | Out-Null
+          New-ItemProperty -Path $key -Name EccCurves -PropertyType MultiString -Value $order -Force | Out-Null
+          $after = @(Get-TlsEccCurve)
+          "Get-TlsEccCurve (after): $($after -join ', ')"
+          if ($after[0] -ne 'x25519_mlkem768') { throw "x25519_mlkem768 is not at position 0: $($after -join ', ')" }
+
+      # The probe client: s_client from OpenSSL 3.5 or newer, put first on PATH for the tests.
+      - name: Install an OpenSSL 3.5+ client
+        shell: pwsh
+        run: |
+          choco upgrade openssl -y --no-progress | Out-Null
+          $exe = Get-ChildItem 'C:\Program Files\OpenSSL*\bin\openssl.exe' -ErrorAction SilentlyContinue |
+            Select-Object -First 1 -ExpandProperty FullName
+          if (-not $exe) { throw 'choco did not leave an openssl.exe under C:\Program Files\OpenSSL*' }
+          $version = & $exe version
+          "${exe}: $version"
+          if ($version -notmatch '^OpenSSL (\d+)\.(\d+)') { throw "unreadable version: $version" }
+          if ([int]$Matches[1] -lt 3 -or ([int]$Matches[1] -eq 3 -and [int]$Matches[2] -lt 5)) {
+            throw "need OpenSSL 3.5 or newer, got: $version"
+          }
+          Split-Path $exe >> $env:GITHUB_PATH
+
+      # Detailed output lists every test with its outcome, and each hybrid TLS probe prints the
+      # group it negotiated, so the log shows the probes ran rather than skipped.
       - name: Test (PQC_REQUIRED=1)
-        run: dotnet test --no-build
+        run: dotnet test --no-build --output Detailed
