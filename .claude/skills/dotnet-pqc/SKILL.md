@@ -5,7 +5,7 @@ description: The .NET 10 post-quantum API as it ships (MLKem, MLDsa, SlhDsa, Com
 
 # .NET PQC
 
-Reference for the post-quantum types in `System.Security.Cryptography`. Checked on 2026-12-10 against the `dotnet/runtime` reference source at tag `v10.0.0` and at the head of `release/10.0`, which agree. Trust this file and the compiler over remembered prose: names changed during the previews, and widely read pages still call `MLDsa` experimental as a whole, which it is not.
+Reference for the post-quantum types in `System.Security.Cryptography`. Checked on 2026-12-11 against the `dotnet/runtime` reference source at tag `v10.0.0` and at the head of `release/10.0`, which agree. Trust this file and the compiler over remembered prose: names changed during the previews, and widely read pages still call `MLDsa` experimental as a whole, which it is not.
 
 ## The stable core
 

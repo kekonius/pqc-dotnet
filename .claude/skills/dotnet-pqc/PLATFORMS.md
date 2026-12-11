@@ -10,7 +10,7 @@ The disclosed half of [`dotnet-pqc`](SKILL.md) for where PQC runs. Two separate 
 | Windows | Yes | Windows 11 24H2 or 25H2, or Windows Server 2025, with the November 2025 update or later (CNG) |
 | macOS, iOS, tvOS, Android, browser | No | Nothing helps in .NET 10; a Homebrew OpenSSL is not used. Work in a Linux container |
 
-`SlhDsa.IsSupported` and `CompositeMLDsa.IsAlgorithmSupported(algorithm)` answer separately and are narrower: check them where they are used.
+`SlhDsa.IsSupported`, `CompositeMLDsa.IsSupported` and `CompositeMLDsa.IsAlgorithmSupported(algorithm)` answer separately and are narrower: check them where they are used.
 
 ## Images and runners
 
@@ -19,7 +19,7 @@ The disclosed half of [`dotnet-pqc`](SKILL.md) for where PQC runs. Two separate 
 | `mcr.microsoft.com/dotnet/*:10.0`, `10.0-noble` (Ubuntu 24.04) | OpenSSL 3.0 | No |
 | `mcr.microsoft.com/dotnet/*:10.0-alpine` (Alpine 3.24.4 on 2026-12-11) | OpenSSL 3.5.10 | Yes. The SDK tag has no `openssl` CLI: `apk add openssl`. `docs/research/openssl-conf-hybrid-tls-alpine.md` |
 | GitHub `ubuntu-24.04` runner, native | OpenSSL 3.0 | No: run the tests inside the Alpine SDK container |
-| GitHub Windows Server 2025 runner | CNG | Expected yes: let `pqc-doctor` confirm it in the first CI run |
+| GitHub `windows-2025` runner | CNG | Yes: `pqc-doctor` reported `MLKem` and `MLDsa` supported on image `windows-2025-vs2026` `20261207.335.1`. `docs/research/windows-runner-pqc.md` |
 | Debian 13 | OpenSSL 3.5 | Yes, but Microsoft ships no Debian image for .NET 10: install .NET yourself |
 
 Microsoft adds OS versions to the .NET 10 tags over time. Run `openssl version` in a new tag before trusting it.
