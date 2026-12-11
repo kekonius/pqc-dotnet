@@ -2,6 +2,7 @@
   <Folder Name="/benchmarks/">
     <Project Path="benchmarks/CryptoAgility.Benchmarks/CryptoAgility.Benchmarks.csproj" />
     <Project Path="benchmarks/KeyWrapping.Benchmarks/KeyWrapping.Benchmarks.csproj" />
+    <Project Path="benchmarks/MlDsaJwt.Benchmarks/MlDsaJwt.Benchmarks.csproj" />
   </Folder>
   <Folder Name="/src/">
     <Project Path="src/CryptoAgility/CryptoAgility.csproj" />
