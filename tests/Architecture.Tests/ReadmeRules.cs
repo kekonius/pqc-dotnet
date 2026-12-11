@@ -3,9 +3,12 @@ using System.Text.RegularExpressions;
 namespace Architecture.Tests;
 
 /// <summary>
+/// The rules the repo's Markdown keeps.
 /// Claim traceability: a README paragraph that names an RFC, a CVE, a Windows KB or an IETF
 /// draft must link to a Markdown findings file under docs/research/ by a repo-relative path.
 /// Reads the repo only; it does not check that the link resolves or what the source says.
+/// No overclaiming: no document calls the code production-ready, audited, quantum-proof or
+/// FIPS-validated. "Unaudited" is not an overclaim.
 /// </summary>
 internal static partial class ReadmeRules
 {
@@ -21,6 +24,9 @@ internal static partial class ReadmeRules
             .Where(paragraph => Claim().IsMatch(paragraph) && !LinksToResearch(paragraph, references))
             .ToList();
     }
+
+    public static IReadOnlyList<string> Overclaims(string markdown) =>
+        Overclaim().Matches(markdown).Select(m => m.Value).ToList();
 
     private static bool LinksToResearch(string paragraph, Dictionary<string, string> references)
     {
@@ -41,6 +47,9 @@ internal static partial class ReadmeRules
 
     [GeneratedRegex(@"(?:^|/)docs/research/[^/#?]+\.md(?:#.*)?$")]
     private static partial Regex ResearchFile();
+
+    [GeneratedRegex(@"\b(?:production[- ]ready|audited|quantum[- ]proof|FIPS[- ]validated)\b", RegexOptions.IgnoreCase)]
+    private static partial Regex Overclaim();
 
     [GeneratedRegex(@"\n[ \t]*\n")]
     private static partial Regex ParagraphSplit();
