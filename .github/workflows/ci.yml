@@ -33,10 +33,11 @@ jobs:
         shell: bash
         run: ./.github/in-alpine.sh dotnet run --project src/PqcDoctor -- --require MLKem,MLDsa | tee pqc-doctor-report.txt
 
-      # Report only, no --require: the experimental probes inform, they don't gate the build.
-      - name: pqc-doctor-experimental
+      # OpenSSL 3.5 in the Alpine image provides both experimental types, so the job fails if a
+      # later image stops doing so. (Windows runs it as a report only: CNG has no SLH-DSA.)
+      - name: pqc-doctor-experimental --require SlhDsa,CompositeMLDsa
         shell: bash
-        run: ./.github/in-alpine.sh dotnet run --project src/PqcDoctor.Experimental | tee pqc-doctor-experimental-report.txt
+        run: ./.github/in-alpine.sh dotnet run --project src/PqcDoctor.Experimental -- --require SlhDsa,CompositeMLDsa | tee pqc-doctor-experimental-report.txt
 
       - name: Publish the pqc-doctor reports
         if: always()
