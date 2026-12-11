@@ -6,4 +6,4 @@
 | [ADR-0002](ADR-0002-agility-recipe-disposes-key-records.md) | The crypto-agility recipe disposes every key record it receives | Accepted |
 | [ADR-0003](ADR-0003-agility-envelope-carries-payload-length.md) | The crypto-agility envelope header carries the payload length | Accepted |
 | [ADR-0004](ADR-0004-jwt-recipe-is-pqc-only.md) | The JWT recipe signs with ML-DSA alone, a named PQC-only option | Accepted |
-| [ADR-0005](ADR-0005-windows-ci-writes-the-ecc-curve-order-policy.md) | Windows CI enables the hybrid group through the ECC Curve Order policy | Accepted |
+| [ADR-0005](ADR-0005-windows-ci-writes-the-ecc-curve-order-policy.md) | Windows CI enables the hybrid group through the ECC Curve Order policy as well as the cmdlet | Accepted |

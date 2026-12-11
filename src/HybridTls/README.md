@@ -42,7 +42,7 @@ Get-TlsEccCurve   # x25519_mlkem768 must be the first line
 
 Position 0 matters: further down the list, a classical group the client also offers can win. Restart Kestrel afterwards; this repo has only tested a fresh process after a change.
 
-**If `Get-TlsEccCurve` doesn't list it first, a policy is in force.** An ECC Curve Order policy (Group Policy: Computer Configuration > Administrative Templates > Network > SSL Configuration Settings > ECC Curve Order, stored as the `EccCurves` value under `HKLM:\SOFTWARE\Policies\Microsoft\Cryptography\Configuration\SSL\00010002`) takes precedence over the local list that `Enable-TlsEccCurve` edits. The cmdlet still returns without an error, and nothing changes. Put `x25519_mlkem768` first in that policy instead: on a domain-joined machine through the GPO itself, because a domain policy refresh can overwrite a value written by hand. GitHub's hosted `windows-2025` runner ships such a policy (P-384 and P-256 only), and this repo's CI writes the value directly ([research](../../docs/research/windows-schannel-hybrid-tls.md), [ADR-0005](../../docs/decisions/ADR-0005-windows-ci-writes-the-ecc-curve-order-policy.md)).
+**If `Get-TlsEccCurve` doesn't list it first, a policy is in force.** An ECC Curve Order policy (Group Policy: Computer Configuration > Administrative Templates > Network > SSL Configuration Settings > ECC Curve Order, stored as the `EccCurves` value under `HKLM:\SOFTWARE\Policies\Microsoft\Cryptography\Configuration\SSL\00010002`) takes precedence over the local list that `Enable-TlsEccCurve` edits. The cmdlet still returns without an error, and nothing changes. Keep the cmdlet's step, and put `x25519_mlkem768` first in that policy as well (this repo's CI does both; the policy alone is untested with a certificate that works): on a domain-joined machine through the GPO itself, because a domain policy refresh can overwrite a value written by hand. GitHub's hosted `windows-2025` runner ships such a policy (P-384 and P-256 only), and this repo's CI runs the cmdlet and then writes the policy value directly ([research](../../docs/research/windows-schannel-hybrid-tls.md), [ADR-0005](../../docs/decisions/ADR-0005-windows-ci-writes-the-ecc-curve-order-policy.md)).
 
 **The setting is machine-wide**: every Schannel server and client on the machine changes at once, not only Kestrel ([research](../../docs/research/windows-pqc-requirements.md)). The application, again, names no group.
 
@@ -53,14 +53,16 @@ Position 0 matters: further down the list, a classical group the client also off
 openssl s_client -connect your-host:443 -tls1_3 -groups X25519MLKEM768 </dev/null
 ```
 
-In PowerShell, `</dev/null` becomes `'' | openssl s_client ...`. Schannel has no counterpart to the PQC-pinned profile here: the list keeps its classical groups after the hybrid, so a client without the hybrid still gets a classical group. Leaving them out would refuse those clients and, the list being machine-wide, can be expected to cut every Schannel client on the machine off from servers without the hybrid. That is untested here.
+In PowerShell, `</dev/null` becomes `'' | openssl s_client ...`.
+
+**With an ECDSA certificate, that probe is refused.** On the hosted runner, Kestrel serving an ECDSA P-256 certificate refused a client offering `X25519MLKEM768` alone (`alert protocol version`, alert 70). It negotiated `X25519MLKEM768` with a client that also offered P-256 or P-384, and an RSA certificate negotiated it with the hybrid-only client. Why isn't established ([research](../../docs/research/windows-schannel-hybrid-tls.md)). Real clients offer classical groups beside the hybrid, so this is mainly a trap for the probe: behind an ECDSA certificate, probe with `-groups X25519MLKEM768:P-256` and read the `Negotiated TLS1.3 group:` line instead of the exit code. The tests here serve an RSA-2048 certificate on Windows. Schannel has no counterpart to the PQC-pinned profile here: the list keeps its classical groups after the hybrid, so a client without the hybrid still gets a classical group. Leaving them out would refuse those clients and, the list being machine-wide, can be expected to cut every Schannel client on the machine off from servers without the hybrid. That is untested here.
 
 ## What it protects against
 
 - **Harvest now, decrypt later.** Traffic recorded today can be decrypted later by whoever breaks its key exchange. With X25519MLKEM768 the session keys come from both X25519 and ML-KEM-768, so a recording stays protected as long as either holds: a quantum computer that breaks X25519 still faces ML-KEM-768, and a flaw found later in ML-KEM-768 still leaves X25519.
 - **A silent fall back to classical key exchange,** with the PQC-pinned profile: a client that offers only X25519 is refused rather than served. The default profile does fall back to X25519, by design and in the open: it is listed second in the file.
 
-What it doesn't change: authentication. The server's certificate and its signature stay classical (the tests use P-256). Authentication is not exposed to harvest now, decrypt later: it only has to hold at the moment of the handshake ([research](../../docs/research/ml-dsa-jwt-recipe.md)).
+What it doesn't change: authentication. The server's certificate and its signature stay classical (the tests use P-256 on Linux, RSA-2048 on Windows). Authentication is not exposed to harvest now, decrypt later: it only has to hold at the moment of the handshake ([research](../../docs/research/ml-dsa-jwt-recipe.md)).
 
 ## What it needs
 
@@ -85,7 +87,7 @@ docker run --rm -e PQC_REQUIRED=1 -v "$PWD":/repo -w /repo mcr.microsoft.com/dot
 $env:PQC_REQUIRED = '1'; dotnet test --project tests/HybridTls.Tests
 ```
 
-Each test starts the recipe as its own process (`dotnet HybridTls.dll`) with a throwaway P-256 certificate generated for that test, on Linux with `OPENSSL_CONF` naming a profile, then probes it with the `s_client` lines above. No `WebApplicationFactory`: its TestServer has no real TLS. The tests:
+Each test starts the recipe as its own process (`dotnet HybridTls.dll`) with a throwaway certificate generated for that test (P-256 on Linux, RSA-2048 on Windows), on Linux with `OPENSSL_CONF` naming a profile, then probes it with the `s_client` lines above. No `WebApplicationFactory`: its TestServer has no real TLS. The tests:
 
 - on Linux and Windows, Kestrel negotiates X25519MLKEM768 with a client that offers it alone, and a classical group with a client that doesn't offer the hybrid (X25519 from the default profile on Linux, P-256 on Windows, where the runner's list has no X25519);
 - on Linux, the PQC-pinned profile refuses an X25519-only client, and negotiates X25519MLKEM768;

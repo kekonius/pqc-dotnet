@@ -115,6 +115,29 @@ The client offered `X25519MLKEM768` alone, so the completed handshake proves Sch
 - The probe ran from OpenSSL 4.1.1 on the same machine, over loopback. It doesn't exercise a Windows client.
 - Outcome (a) covers the proof only. The recipe and its own CI check are #12.
 
+## Addendum: the certificate type, from #12's CI (2026-12-11)
+
+#12's `windows` CI job probes the recipe's own Kestrel host (`HybridTls.dll`, PEM certificate from configuration) instead of the spike's `dotnet new web` app with the development certificate. Each run below was on `win25-vs2026` with OS build `26100.33828`, and the probe client was `OpenSSL 4.1.1 1 Dec 2026` from `choco upgrade openssl`.
+
+- https://github.com/kekonius/pqc-dotnet/actions/runs/48711496882 (image `20261207.335`): the job wrote only the policy value (`x25519_mlkem768, NistP384, NistP256`), not the cmdlet. `Get-TlsEccCurve` listed `x25519_mlkem768` first. Kestrel served a throwaway **ECDSA P-256** certificate. `-groups P-256` negotiated `prime256v1`; `-groups X25519MLKEM768` was refused, `tlsv1 alert protocol version ... SSL alert number 70`, `Negotiated TLS1.3 group NID: 0`.
+- https://github.com/kekonius/pqc-dotnet/actions/runs/48711981570 (image `20261129.326.1`, the spike's image): `Enable-TlsEccCurve -Name x25519_mlkem768 -Position 0` first (local list `x25519_mlkem768, curve25519, NistP256, NistP384`), then the policy value as above. Same ECDSA certificate, same refusal with alert 70. So the image and the missing cmdlet step don't explain the first run's refusal.
+- https://github.com/kekonius/pqc-dotnet/actions/runs/48712527270 and https://github.com/kekonius/pqc-dotnet/actions/runs/48713093467 (image `20261129.326.1`, cmdlet then policy): one machine, one curve list, the same `HybridTls.dll`, three certificates:
+
+```
+[dev-cert] -groups P-256 exit 0 : Peer Temp Key: ECDH, prime256v1, 256 bits
+[dev-cert] -groups X25519MLKEM768 exit 0 : Negotiated TLS1.3 group: X25519MLKEM768
+[ec-pem] -groups P-256 exit 0 : Peer Temp Key: ECDH, prime256v1, 256 bits
+[ec-pem] -groups X25519MLKEM768 exit 1 : ...:tlsv1 alert protocol version:...:SSL alert number 70
+[ec-pem] -groups X25519MLKEM768:P-256 exit 0 : Negotiated TLS1.3 group: X25519MLKEM768
+[ec-pem] -groups X25519MLKEM768:P-384 exit 0 : Negotiated TLS1.3 group: X25519MLKEM768
+[rsa-pem] -groups P-256 exit 0 : Peer Temp Key: ECDH, prime256v1, 256 bits
+[rsa-pem] -groups X25519MLKEM768 exit 0 : Negotiated TLS1.3 group: X25519MLKEM768
+```
+
+`dev-cert` is `dotnet dev-certs https` (RSA) with `ASPNETCORE_ENVIRONMENT=Development`; `ec-pem` and `rsa-pem` are throwaway self-signed PEM certificates (ECDSA P-256, RSA-2048) given through `Kestrel__Certificates__Default__Path` and `KeyPath`.
+
+What this shows, on this runner: with an **ECDSA** server certificate, Schannel refuses a client whose only offered group is `X25519MLKEM768`, and negotiates `X25519MLKEM768` once the client also offers a classical ECDHE group: P-256, the certificate's curve, or P-384, which is not. With an **RSA** certificate the hybrid-only client succeeds. These runs don't establish why, and don't cover the policy write without the cmdlet when the certificate is RSA. Since then the CI job runs the cmdlet, then the policy write, and the Windows tests serve an RSA-2048 certificate.
+
 ## Verdict
 
 - **Outcome (a): the automated proof works** on the hosted `windows-2025` runner (`win25-vs2026` `20261129.326.1`, build `26100.33828`). Schannel under Kestrel negotiates `X25519MLKEM768` with an OpenSSL client pinned to that group.
