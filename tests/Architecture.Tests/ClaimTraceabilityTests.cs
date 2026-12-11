@@ -64,13 +64,19 @@ public class ClaimTraceabilityTests
     }
 
     [Fact]
-    public void Every_README_in_the_repo_links_its_claims_to_docs_research()
+    public void The_claim_scan_covers_the_top_level_security_and_contributing_guides()
+    {
+        Repo.ClaimDocuments().Select(Repo.Relative).Should().Contain(["SECURITY.md", "CONTRIBUTING.md", "README.md"]);
+    }
+
+    [Fact]
+    public void Every_README_and_top_level_guide_links_its_claims_to_docs_research()
     {
         var unsourced =
-            from readme in Repo.Readmes()
+            from readme in Repo.ClaimDocuments()
             from paragraph in ReadmeRules.UnsourcedParagraphs(File.ReadAllText(readme))
             select $"{Repo.Relative(readme)}: {paragraph.Split('\n')[0]}";
 
-        unsourced.Should().BeEmpty("every RFC, CVE, KB or draft a README names needs a primary source under docs/research/");
+        unsourced.Should().BeEmpty("every RFC, CVE, KB or draft a README, SECURITY.md or CONTRIBUTING.md names needs a primary source under docs/research/");
     }
 }
