@@ -30,7 +30,23 @@ jobs:
         run: docker pull "$SDK_IMAGE"
 
       - name: pqc-doctor --require MLKem,MLDsa
-        run: ./.github/in-alpine.sh dotnet run --project src/PqcDoctor -- --require MLKem,MLDsa
+        shell: bash
+        run: ./.github/in-alpine.sh dotnet run --project src/PqcDoctor -- --require MLKem,MLDsa | tee pqc-doctor-report.txt
+
+      # Report only, no --require: the experimental probes inform, they don't gate the build.
+      - name: pqc-doctor-experimental
+        shell: bash
+        run: ./.github/in-alpine.sh dotnet run --project src/PqcDoctor.Experimental | tee pqc-doctor-experimental-report.txt
+
+      - name: Publish the pqc-doctor reports
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: pqc-doctor-linux-alpine
+          path: |
+            pqc-doctor-report.txt
+            pqc-doctor-experimental-report.txt
+          if-no-files-found: error
 
       - name: Build
         run: ./.github/in-alpine.sh dotnet build -warnaserror
@@ -65,12 +81,21 @@ jobs:
           dotnet run --project src/PqcDoctor -- --require MLKem,MLDsa | Tee-Object -FilePath pqc-doctor-report.txt
           exit $LASTEXITCODE
 
-      - name: Publish the pqc-doctor report
+      # Report only, no --require: the default CNG provider has no SLH-DSA (docs/research/pqc-doctor-reasons.md).
+      - name: pqc-doctor-experimental
+        shell: pwsh
+        run: |
+          dotnet run --project src/PqcDoctor.Experimental | Tee-Object -FilePath pqc-doctor-experimental-report.txt
+          exit $LASTEXITCODE
+
+      - name: Publish the pqc-doctor reports
         if: always()
         uses: actions/upload-artifact@v7
         with:
           name: pqc-doctor-windows
-          path: pqc-doctor-report.txt
+          path: |
+            pqc-doctor-report.txt
+            pqc-doctor-experimental-report.txt
           if-no-files-found: error
 
       - name: Build

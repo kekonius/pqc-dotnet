@@ -29,7 +29,7 @@ When set to `yes`, external PRs (author association `CONTRIBUTOR`, `FIRST_TIME_C
 - **PR title**: same style as the commits. **PR body**: what changed and why, then `Closes #<issue>`.
 - **Create**: `gh pr create --base main --title "..." --body "..."`.
 - **Merge method**: squash. `gh pr merge <number> --squash --delete-branch`.
-- **CI checks to wait for**: `linux-alpine` (every .NET step inside the `sdk:10.0-alpine` image, tests with `PQC_REQUIRED=1`) and `windows` (on the hosted `windows-2025` runner: `pqc-doctor --require MLKem,MLDsa`, publishing the `pqc-doctor-windows` report, then build, format and tests with `PQC_REQUIRED=1`). The `main` ruleset requires both. `gh pr checks <number> --watch` blocks until they finish.
+- **CI checks to wait for**: `linux-alpine` (every .NET step inside the `sdk:10.0-alpine` image: `pqc-doctor --require MLKem,MLDsa` and `pqc-doctor-experimental`, publishing both reports as `pqc-doctor-linux-alpine`, then build, format and tests with `PQC_REQUIRED=1`) and `windows` (on the hosted `windows-2025` runner: the same two executables, publishing both reports as `pqc-doctor-windows`, then build, format and tests with `PQC_REQUIRED=1`). The `main` ruleset requires both. `gh pr checks <number> --watch` blocks until they finish.
 - **Auto-merge policy**: `land` merges once every check is green and the PR has no requested changes. A red check is never merged around.
 
 ### CI exceptions

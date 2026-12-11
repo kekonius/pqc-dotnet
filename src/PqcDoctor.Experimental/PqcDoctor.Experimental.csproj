@@ -1,0 +1,25 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    The experimental-probes sibling of pqc-doctor. It shares pqc-doctor's record, renderers and
+    command line by compiling the same files (linked below), not by a ProjectReference: no project
+    under src/ references another, and pqc-doctor itself stays stable API only.
+  -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <AssemblyName>pqc-doctor-experimental</AssemblyName>
+    <RootNamespace>PqcDoctor.Experimental</RootNamespace>
+    <!--
+      Experimental API: SlhDsa.IsSupported and CompositeMLDsa.IsSupported are [Experimental("SYSLIB5006")],
+      like every member of SlhDsa and CompositeMLDsa. This project, and no other, opts in to call them.
+    -->
+    <NoWarn>$(NoWarn);SYSLIB5006</NoWarn>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../PqcDoctor/CapabilityRecord.cs" Link="Shared/CapabilityRecord.cs" />
+    <Compile Include="../PqcDoctor/DoctorCli.cs" Link="Shared/DoctorCli.cs" />
+    <Compile Include="../PqcDoctor/Host.cs" Link="Shared/Host.cs" />
+    <Compile Include="../PqcDoctor/OpenSslVersion.cs" Link="Shared/OpenSslVersion.cs" />
+    <Compile Include="../PqcDoctor/ReportRenderer.cs" Link="Shared/ReportRenderer.cs" />
+    <Compile Include="../PqcDoctor/ThisMachine.cs" Link="Shared/ThisMachine.cs" />
+  </ItemGroup>
+</Project>
